@@ -1,10 +1,12 @@
-# openrajska/php-oracle
+# openrajska/php-oracledb
 
 A typed API for Oracle Database in PHP, with full PL/SQL fidelity: REF
 CURSORs, typed OUT and IN OUT binds, Implicit results, Objects and
 Collections, Array DML with per-row errors, and exact values that never
 depend on NLS settings. It runs on the `oracledb` extension, a Rust thin
 Backend: no Oracle Instant Client, nothing to compile.
+
+A community project, not affiliated with, endorsed by or sponsored by Oracle.
 
 > [!WARNING]
 > Pre-alpha. Nothing is released yet, and the API may still change.
@@ -13,14 +15,14 @@ Backend: no Oracle Instant Client, nothing to compile.
 
 - PHP 8.4 (FPM, CLI, FrankenPHP worker mode or Octane; sync only)
 - Oracle AI Database 26ai
-- The `oracledb` extension, from `openrajska/php-oracle-ext`
+- The `oracledb` extension, from `openrajska/php-oracledb-ext`
 
 ## Installing
 
 ```bash
-pie install openrajska/php-oracle-ext   # a pre-built binary
-composer require openrajska/php-oracle
-php --ri oracledb                    # check it is loaded
+pie install openrajska/php-oracledb-ext   # a pre-built binary
+composer require openrajska/php-oracledb
+php --ri oracledb                         # check it is loaded
 ```
 
 CLI and FPM read different `php.ini` files: check the extension is enabled
@@ -129,8 +131,8 @@ way its Session goes back to the Pool, and an open transaction rolls back.
 
 Every PHP example in these docs runs in Core's test suite. Examples assume
 `use` imports of the classes they name: `Rajska\Oracle\Database\*`, the bind
-namespaces `Rajska\Oracle\Database\Binds\In`, `Out` and `InOut`, and the exceptions in
-`Rajska\Oracle\Database\Exceptions\*`.
+namespaces `Rajska\Oracle\Database\Binds\In`, `Out` and `InOut`, and the
+exceptions in `Rajska\Oracle\Database\Exceptions\*`.
 
 The vocabulary (Session, Release, Round trip, Call, Implicit result…) is
 defined in the [glossary](GLOSSARY.md).

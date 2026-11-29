@@ -1,8 +1,8 @@
 # PHP Oracle Database
 
-`openrajska/php-oracle` (Core) is the typed PHP API for Oracle Database and the
-Driver contract that backends implement. The `oracledb` Extension is its first
-backend, reached through `ExtensionManager`.
+`openrajska/php-oracledb` (Core) is the typed PHP API for Oracle Database and
+the Driver contract that backends implement. The `oracledb` Extension is its
+first backend, reached through `ExtensionManager`.
 
 ## Philosophy
 

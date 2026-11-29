@@ -2,6 +2,8 @@
 
 A modern Oracle Database ecosystem for PHP: a typed API with full PL/SQL fidelity, a native Rust thin extension, and a Laravel adapter.
 
+A community project, not affiliated with, endorsed by or sponsored by Oracle.
+
 > [!WARNING]
 > **Pre-alpha. Nothing here is installable yet.** The project is still choosing its foundations: there is no stable API, no released package, and no compatibility promise. Do not use it in production.
 
@@ -24,9 +26,9 @@ All planned; none is published yet.
 
 | Package | What it is |
 |---|---|
-| `openrajska/php-oracle` | Core: the typed API users call and the Driver contract Backends implement ([docs](packages/php-oracledb/README.md)) |
-| `openrajska/php-oracle-ext` | The `oracledb` PHP extension, hosting the Rust thin Backend |
-| `openrajska/laravel-oracle` | Integrates Core into Laravel's database layer |
+| `openrajska/php-oracledb` | Core: the typed API users call and the Driver contract Backends implement ([docs](packages/php-oracledb/README.md)) |
+| `openrajska/php-oracledb-ext` | The `oracledb` PHP extension, hosting the Rust thin Backend |
+| `openrajska/laravel-oracledb` | Integrates Core into Laravel's database layer |
 
 The shared vocabulary (Backend, Call, Implicit result, Collection…) is defined in the [glossaries](GLOSSARY-MAP.md).
 

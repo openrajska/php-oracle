@@ -9,7 +9,7 @@ Backends. The other contexts reuse these terms.
 ### Packages and layers
 
 **Core**:
-The `openrajska/php-oracle` package: the public API that users call, plus the
+The `openrajska/php-oracledb` package: the public API that users call, plus the
 Driver contract that every Backend implements.
 _Avoid_: native core, engine, núcleo (for anything below the Driver contract)
 

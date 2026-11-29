@@ -69,7 +69,7 @@ $connection->close();
 
 ```yaml
 test:
-  image: registry.example.com/php:8.4-oracledb   # PHP 8.4 with `pie install openrajska/php-oracle-ext`
+  image: registry.example.com/php:8.4-oracledb   # PHP 8.4 with `pie install openrajska/php-oracledb-ext`
   services:
     - name: gvenzl/oracle-free:23.26.3-faststart
       alias: oracle
@@ -125,7 +125,7 @@ jobs:
       - name: Install oracledb
         run: |
           curl -fsSL -o pie.phar https://github.com/php/pie/releases/latest/download/pie.phar
-          sudo php pie.phar install openrajska/php-oracle-ext
+          sudo php pie.phar install openrajska/php-oracledb-ext
           php --ri oracledb
       - run: composer install --no-interaction
       - run: php tests/install-schema.php
