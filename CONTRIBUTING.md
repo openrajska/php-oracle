@@ -203,9 +203,10 @@ SQL"
 
 Core `require`s `ext-oracledb`, but Composer runs without the Extension
 loaded, hence `--ignore-platform-req=ext-oracledb`. The constraint
-(`^0.1`) declares the oldest Extension Core works with; the adapter
-(`ExtensionDriver::MINIMUM`) refuses anything outside `>= minimum, <` the next
-breaking version on the first `connect()`. Raise both together, and only after
+(`^0.1`) declares the oldest Extension Core works with;
+`ExtensionManager` (`src/Driver/ExtensionManager.php`) refuses anything
+outside `>= MINIMUM, < BREAKING` on the first `connect()`. Raise its
+constants and the constraint together, and only after
 releasing that Extension: its release is tagged `php-oracledb-ext-v<version>`,
 and CI then runs Core's suite against the Extension built from that tag too
 (`.github/scripts/extension-matrix.sh`). Until the minimum has a tag, it is the
