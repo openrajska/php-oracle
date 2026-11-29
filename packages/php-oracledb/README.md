@@ -8,22 +8,42 @@ Backend: no Oracle Instant Client, nothing to compile.
 
 A community project, not affiliated with, endorsed by or sponsored by Oracle.
 
-> [!WARNING]
-> Pre-alpha. Nothing is released yet, and the API may still change.
+> [!NOTE]
+> The project is 0.x: the API may break between minor versions. Require a
+> minor version (`^0.1`) and read the [changelog](CHANGELOG.md) before
+> upgrading.
 
 ## Requirements
 
-- PHP 8.4 (FPM, CLI, FrankenPHP worker mode or Octane; sync only)
+- PHP 8.4, NTS or ZTS (FPM, CLI, FrankenPHP worker mode or Octane; sync only)
 - Oracle AI Database 26ai
-- The `oracledb` extension, from `openrajska/php-oracledb-ext`
+- The `oracledb` extension, from `openrajska/php-oracledb-ext`, on one of
+  the platforms it ships binaries for:
+
+  | OS | Architectures | Notes |
+  |---|---|---|
+  | Linux, glibc | x86_64, arm64 | glibc 2.36 or newer (Debian 12 bookworm and later) |
+  | Linux, musl | x86_64, arm64 | Alpine, such as the official `php:8.4-*-alpine` images |
+  | macOS | arm64 | |
+
+  There is no binary for Windows, macOS Intel or a glibc older than 2.36
+  (Ubuntu 22.04, RHEL and Oracle Linux 8 and 9, Amazon Linux 2023). On
+  Windows PIE refuses the package; on macOS Intel it fails when it finds no
+  matching binary; on an older glibc it installs the glibc binary anyway, and
+  PHP may then fail to load it.
 
 ## Installing
 
 ```bash
-pie install openrajska/php-oracledb-ext   # a pre-built binary
+pie install openrajska/php-oracledb-ext   # a pre-built binary; PIE 1.4.0 or newer
 composer require openrajska/php-oracledb
 php --ri oracledb                         # check it is loaded
 ```
+
+[PIE](https://github.com/php/pie) never compiles the extension: it downloads
+the binary for your platform, PHP 8.4 NTS or ZTS. In CI and Docker builds it
+needs a GitHub token, `unzip` and `--no-build-tools-check`; see
+[Installing the extension in CI](docs/testing.md#installing-the-extension-in-ci).
 
 CLI and FPM read different `php.ini` files: check the extension is enabled
 for the SAPI that serves your application. Without it, the first
@@ -126,7 +146,7 @@ way its Session goes back to the Pool, and an open transaction rolls back.
 - [Transactions and Array DML](docs/transactions.md)
 - [Errors](docs/errors.md)
 - [Testing your application](docs/testing.md): a throwaway 26ai Free
-  database in CI
+  database in CI, and installing the extension there
 - [Known limitations](docs/known-limitations.md)
 
 Every PHP example in these docs runs in Core's test suite. Examples assume
