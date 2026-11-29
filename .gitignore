@@ -12,3 +12,6 @@ vendor/
 
 # IDEs
 .idea/
+
+# The Extension's PIE assets (.github/scripts/build-extension.sh)
+/dist/
