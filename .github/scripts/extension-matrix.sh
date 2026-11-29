@@ -5,7 +5,7 @@
 # (spec #32 §15), which keeps that minimum honest.
 #
 # The minimum is Core's `ext-oracledb` constraint (`^0.1` → 0.1.0), built
-# from the release tag `php-oracle-ext-v<minimum>`. With no tag, the minimum
+# from the release tag `php-oracledb-ext-v<minimum>`. With no tag, the minimum
 # must be this checkout's Extension (not released yet, so the latest legs test
 # it): the Extension is always released before the Core release that raises
 # the minimum.
@@ -22,7 +22,7 @@ if [[ ! $constraint =~ ^\^([0-9]+)\.([0-9]+)(\.([0-9]+))?$ ]]; then
 fi
 minimum="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[4]:-0}"
 latest=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/packages/php-oracledb-ext/Cargo.toml" | head -n 1)
-tag="php-oracle-ext-v$minimum"
+tag="php-oracledb-ext-v$minimum"
 
 legs='[{"ts":"nts","extension":"latest","ref":""},{"ts":"zts","extension":"latest","ref":""}]'
 ref=""

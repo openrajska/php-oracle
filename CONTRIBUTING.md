@@ -206,8 +206,8 @@ loaded, hence `--ignore-platform-req=ext-oracledb`. The constraint
 (`^0.1`) declares the oldest Extension Core works with; the adapter
 (`ExtensionDriver::MINIMUM`) refuses anything outside `>= minimum, <` the next
 breaking version on the first `connect()`. Raise both together, and only after
-releasing that Extension: its release is tagged `php-oracle-ext-v<version>`, and
-CI then runs Core's suite against the Extension built from that tag too
+releasing that Extension: its release is tagged `php-oracledb-ext-v<version>`,
+and CI then runs Core's suite against the Extension built from that tag too
 (`.github/scripts/extension-matrix.sh`). Until the minimum has a tag, it is the
 checkout's own Extension and the regular legs cover it; running the workflow by
 hand with `minimum-ref` builds that leg from any ref.
