@@ -239,6 +239,106 @@ ddev fork run --locked --bin create_test_schema   # recreates the rsotest user
 ddev fork test --locked --all-features            # the crate's own suite
 ```
 
+## Releasing
+
+Each package is published from a read-only split repository, which
+Packagist and PIE read:
+
+| Package | Split repository | Monorepo tag | Workflow |
+|---|---|---|---|
+| Extension | `openrajska/php-oracledb-ext` | `php-oracledb-ext-v<version>` | Release Extension (`release-extension.yml`) |
+| Core | `openrajska/php-oracledb` | `php-oracledb-v<version>` | Release Core (`release-core.yml`) |
+
+`split.yml` cuts each package folder with `git subtree split` and pushes it
+to the split repository's `main` on every push to `main`. The split
+repositories' history starts at the move to the `oracledb` names; the
+monorepo keeps the rest. Their issues and pull requests are turned off, and
+nothing in them is edited by hand.
+
+### Order
+
+The Extension is released before the Core release that needs it. For 0.1.0:
+the Extension first, then Core. A Core release that raises its minimum
+Extension waits for that Extension's release (see
+[Running the suites](#running-the-suites)).
+
+### Releasing a package
+
+1. For the Extension, set the crate's `version` in
+   `packages/php-oracledb-ext/Cargo.toml` (and `Cargo.lock`). Its release
+   fails when the tag's version differs from the crate's. Core declares no
+   version: its tag gives it.
+2. In the package's `CHANGELOG.md`, give the version's section its date
+   (`## [0.1.0] - 2026-12-01`). The release notes are that section; the
+   release fails without it.
+3. Commit and push to `main`.
+4. Tag that commit and push the tag:
+
+   ```bash
+   git tag php-oracledb-ext-v0.1.0
+   git push origin php-oracledb-ext-v0.1.0
+   ```
+
+The Extension's release builds every binary first, so a failed build
+publishes nothing. Then it creates a draft release `v<version>` in the split
+repository, targeting the split commit, uploads the binaries, sets the notes
+from the changelog and publishes it. The `v<version>` tag is created only at
+that moment. The musl arm64 build may fail without blocking the release; its
+binary is then left out. Core's release creates the `v<version>` release, with
+no binaries, on its split repository.
+
+Extension releases are immutable: once published, a binary can never be
+replaced, and the fix for a wrong one is a new patch version.
+
+### Re-running a failed release
+
+If the Extension's release fails before it publishes, run Release Extension
+by hand with the same version:
+
+```bash
+gh workflow run release-extension.yml -f version=0.1.0
+```
+
+It builds again from the tag, reuses the draft and replaces its binaries. A
+published release cannot be re-run. For Core, re-run the failed jobs of its
+run.
+
+### The smoke test
+
+`smoke.yml` runs after each release, and by hand with the versions to test.
+In clean containers it installs the Extension with PIE and Core with
+Composer, both from Packagist, and runs a query (on macOS it only installs
+and loads the Extension). Each run tests a release against the latest
+published version of the other package. Announce a release only after it
+passes. A failure after publication is fixed by a new patch release.
+
+Before the first smoke test of a package, the maintainer registers its split
+repository on Packagist.
+
+### Renewing `SPLIT_TOKEN`
+
+The split and the releases write to the split repositories with
+`SPLIT_TOKEN`, a fine-grained personal access token. When it expires, both
+stop until it is renewed.
+
+> [!IMPORTANT]
+> `SPLIT_TOKEN` expires on **TODO: date to be filled in by the maintainer**.
+
+To renew it, before it expires:
+
+1. Create a fine-grained token (GitHub → Settings → Developer settings →
+   Fine-grained tokens) with resource owner `openrajska`, **Only select
+   repositories**: `openrajska/php-oracledb` and `openrajska/php-oracledb-ext`,
+   and one repository permission, **Contents: Read and write** (GitHub adds
+   Metadata: Read-only). Nothing else.
+2. Store it as the Actions secret `SPLIT_TOKEN` of `openrajska/php-oracle`:
+
+   ```bash
+   gh secret set SPLIT_TOKEN -R openrajska/php-oracle
+   ```
+
+3. Update the expiry date above, and revoke the old token.
+
 ## License
 
 The whole repository is dual-licensed under either of
