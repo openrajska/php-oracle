@@ -2,14 +2,14 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Connection\SessionTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Connection\SessionTest;
 
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Exceptions\TimeoutException;
-use Rajska\Oracle\Statement\Execution;
-use Rajska\Oracle\Statement\Options;
-use Rajska\Oracle\Tests\Functional\TestCase;
-use Rajska\Oracle\Tracing;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Exceptions\TimeoutException;
+use Rajska\Oracle\Database\Statement\Execution;
+use Rajska\Oracle\Database\Statement\Options;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Tracing;
 
 uses(TestCase::class);
 

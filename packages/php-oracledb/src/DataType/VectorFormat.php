@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\DataType;
+namespace Rajska\Oracle\Database\DataType;
 
 /**
  * How a VECTOR stores its dimensions.

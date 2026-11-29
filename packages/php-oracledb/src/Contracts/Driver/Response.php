@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Contracts\Driver;
+namespace Rajska\Oracle\Database\Contracts\Driver;
 
 /**
  * The complete result of one execute, always the same shape: parts that do

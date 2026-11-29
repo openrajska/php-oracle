@@ -2,13 +2,13 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Driver;
+namespace Rajska\Oracle\Database\Driver;
 
 use Override;
-use Rajska\Oracle\Contracts\Driver\Cursor;
-use Rajska\Oracle\Extension;
-use Rajska\Oracle\Extension\Exception;
-use Rajska\Oracle\Extension\Lob;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor;
+use Rajska\Oracle\Database\Extension;
+use Rajska\Oracle\Database\Extension\Exception;
+use Rajska\Oracle\Database\Extension\Lob;
 
 /**
  * @internal

@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\DataType;
+namespace Rajska\Oracle\Database\DataType;
 
 /**
  * An Oracle type, as a column describes it and as a bind declares it.

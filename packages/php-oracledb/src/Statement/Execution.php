@@ -2,12 +2,12 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Statement;
+namespace Rajska\Oracle\Database\Statement;
 
-use Rajska\Oracle\ConnectionState;
-use Rajska\Oracle\Contracts\Driver\Cursor as CursorContract;
-use Rajska\Oracle\Contracts\Driver\Response;
-use Rajska\Oracle\Exceptions\UsageException;
+use Rajska\Oracle\Database\ConnectionState;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor as CursorContract;
+use Rajska\Oracle\Database\Contracts\Driver\Response;
+use Rajska\Oracle\Database\Exceptions\UsageException;
 
 /**
  * What one statement produced. Every statement kind (query, DML, PL/SQL,

@@ -2,12 +2,12 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle;
+namespace Rajska\Oracle\Database;
 
-use Rajska\Oracle\Contracts\Driver\Cursor as CursorContract;
-use Rajska\Oracle\Contracts\Driver\Locator;
-use Rajska\Oracle\Lob\Lob;
-use Rajska\Oracle\Statement\Cursor;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor as CursorContract;
+use Rajska\Oracle\Database\Contracts\Driver\Locator;
+use Rajska\Oracle\Database\Lob\Lob;
+use Rajska\Oracle\Database\Statement\Cursor;
 
 /**
  * What a Connection shares with the Cursors born of it: whether `close()`

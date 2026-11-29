@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Connection\DetectionTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Connection\DetectionTest;
 
-use Rajska\Oracle\Exceptions\ConfigurationException;
-use Rajska\Oracle\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Exceptions\ConfigurationException;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
 
 uses(TestCase::class);
 
@@ -38,18 +38,18 @@ const CHILD = <<<'PHP'
 
     $classes = 0;
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($argv[2], FilesystemIterator::SKIP_DOTS)) as $file) {
-        $name = 'Rajska\\Oracle\\' . str_replace('/', '\\', substr($file->getPathname(), strlen($argv[2]) + 1, -4));
+        $name = 'Rajska\\Oracle\\Database\\' . str_replace('/', '\\', substr($file->getPathname(), strlen($argv[2]) + 1, -4));
         if (!class_exists($name) && !interface_exists($name) && !trait_exists($name) && !enum_exists($name)) {
             throw new LogicException("$name did not load");
         }
         ++$classes;
     }
-    $config = Rajska\Oracle\Tests\TestCase::config();
+    $config = Rajska\Oracle\Database\Tests\TestCase::config();
 
     $connects = [];
     foreach ([1, 2] as $attempt) {
         try {
-            Rajska\Oracle\Oracle::connect($config)->close();
+            Rajska\Oracle\Database\Oracle::connect($config)->close();
             $connects[] = ['connected' => true];
         } catch (Throwable $e) {
             $connects[] = ['connected' => false, 'class' => $e::class, 'message' => $e->getMessage()];

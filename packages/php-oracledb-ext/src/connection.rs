@@ -1,4 +1,4 @@
-//! `Rajska\Oracle\Extension\Connection`: one Session on loan from the
+//! `Rajska\Oracle\Database\Extension\Connection`: one Session on loan from the
 //! process's Pool for its key (or a Standalone one), and the statements run
 //! on it (spec #32 §14).
 
@@ -311,7 +311,7 @@ fn default_time_zone() -> Result<String, Error> {
 }
 
 #[php_class]
-#[php(name = "Rajska\\Oracle\\Extension\\Connection")]
+#[php(name = "Rajska\\Oracle\\Database\\Extension\\Connection")]
 #[php(flags = ClassFlags::Final)]
 pub struct NativeConnection {
     state: Arc<ConnState>,

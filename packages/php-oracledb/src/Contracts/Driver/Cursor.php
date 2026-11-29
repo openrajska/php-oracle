@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Contracts\Driver;
+namespace Rajska\Oracle\Database\Contracts\Driver;
 
 /**
  * The rows of one query, read batch by batch.

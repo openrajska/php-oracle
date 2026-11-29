@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Statement;
+namespace Rajska\Oracle\Database\Statement;
 
-use Rajska\Oracle\DataType\Type;
-use Rajska\Oracle\DataType\VectorFormat;
+use Rajska\Oracle\Database\DataType\Type;
+use Rajska\Oracle\Database\DataType\VectorFormat;
 
 /**
  * One column of a Cursor, as the server describes it. Available before the

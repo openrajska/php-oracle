@@ -2,9 +2,9 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Contracts\Driver;
+namespace Rajska\Oracle\Database\Contracts\Driver;
 
-use Rajska\Oracle\ConnectionConfig;
+use Rajska\Oracle\Database\ConnectionConfig;
 
 /**
  * A Backend, as Core sees it: the entry point of the Driver contract.

@@ -6,7 +6,7 @@ declare(strict_types = 1);
 // Composer, so the benchmark runs where vendor/ does not exist (the ZTS
 // image) and with nothing but the driver under test loaded.
 spl_autoload_register(static function (string $class): void {
-    foreach (['Rajska\\Oracle\\Bench\\' => __DIR__ . '/src/', 'Rajska\\Oracle\\' => __DIR__ . '/../src/'] as $prefix => $directory) {
+    foreach (['Rajska\\Oracle\\Database\\Bench\\' => __DIR__ . '/src/', 'Rajska\\Oracle\\Database\\' => __DIR__ . '/../src/'] as $prefix => $directory) {
         if (str_starts_with($class, $prefix)) {
             $file = $directory . str_replace('\\', '/', substr($class, \strlen($prefix))) . '.php';
             if (is_file($file)) {

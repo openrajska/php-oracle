@@ -2,19 +2,19 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Connection\ConnectionTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Connection\ConnectionTest;
 
 use Closure;
 use DateTimeImmutable;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Exceptions\ConnectionException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Oracle;
-use Rajska\Oracle\Statement\ArrayDml;
-use Rajska\Oracle\Statement\Cursor;
-use Rajska\Oracle\Statement\Execution;
-use Rajska\Oracle\Tests\Functional\TestCase;
-use Rajska\Oracle\Tracing;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Exceptions\ConnectionException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Oracle;
+use Rajska\Oracle\Database\Statement\ArrayDml;
+use Rajska\Oracle\Database\Statement\Cursor;
+use Rajska\Oracle\Database\Statement\Execution;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Tracing;
 
 uses(TestCase::class);
 

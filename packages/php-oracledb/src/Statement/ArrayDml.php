@@ -2,13 +2,13 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Statement;
+namespace Rajska\Oracle\Database\Statement;
 
 use Countable;
 use Override;
-use Rajska\Oracle\ConnectionState;
-use Rajska\Oracle\Contracts\Driver\ArrayDml as ArrayDmlContract;
-use Rajska\Oracle\Exceptions\UsageException;
+use Rajska\Oracle\Database\ConnectionState;
+use Rajska\Oracle\Database\Contracts\Driver\ArrayDml as ArrayDmlContract;
+use Rajska\Oracle\Database\Exceptions\UsageException;
 
 /**
  * What one `runMany()` produced: every bind row ran, in one Round trip.

@@ -2,12 +2,12 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests;
+namespace Rajska\Oracle\Database\Tests;
 
 use Override;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Exceptions\QueryException;
-use Rajska\Oracle\Oracle;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Exceptions\QueryException;
+use Rajska\Oracle\Database\Oracle;
 use RuntimeException;
 
 /**

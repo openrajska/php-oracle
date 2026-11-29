@@ -23,7 +23,7 @@ declare(strict_types = 1);
 // - scale multiplies warm-up and iterations (0.2 for a quick look).
 require __DIR__ . '/bootstrap.php';
 
-use Rajska\Oracle\Bench\Stats;
+use Rajska\Oracle\Database\Bench\Stats;
 
 parse_str(implode('&', array_slice($argv, 1)), $options);
 $tag = (string) ($options['tag'] ?? 'nts');

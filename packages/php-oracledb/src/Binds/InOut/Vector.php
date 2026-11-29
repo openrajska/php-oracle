@@ -2,11 +2,11 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\InOut;
+namespace Rajska\Oracle\Database\Binds\InOut;
 
-use Rajska\Oracle\Binds\Concerns\BindsVector;
-use Rajska\Oracle\Binds\ReturnsValue;
-use Rajska\Oracle\Binds\SendsValue;
+use Rajska\Oracle\Database\Binds\Concerns\BindsVector;
+use Rajska\Oracle\Database\Binds\ReturnsValue;
+use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
  * An IN OUT VECTOR bind: sent as `In\Vector` sends it, read back as the server writes it.

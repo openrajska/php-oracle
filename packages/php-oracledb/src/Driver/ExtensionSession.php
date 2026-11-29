@@ -2,16 +2,16 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Driver;
+namespace Rajska\Oracle\Database\Driver;
 
 use Override;
-use Rajska\Oracle\Contracts\Driver\ArrayDml;
-use Rajska\Oracle\Contracts\Driver\Response;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Extension\Connection;
-use Rajska\Oracle\Extension\Cursor;
-use Rajska\Oracle\Extension\Exception;
-use Rajska\Oracle\Tracing;
+use Rajska\Oracle\Database\Contracts\Driver\ArrayDml;
+use Rajska\Oracle\Database\Contracts\Driver\Response;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Extension\Connection;
+use Rajska\Oracle\Database\Extension\Cursor;
+use Rajska\Oracle\Database\Extension\Exception;
+use Rajska\Oracle\Database\Tracing;
 use SensitiveParameter;
 
 /**

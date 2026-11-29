@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Exceptions;
+namespace Rajska\Oracle\Database\Exceptions;
 
 /**
  * One failing row of an Array DML call.

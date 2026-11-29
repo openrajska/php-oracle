@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds;
+namespace Rajska\Oracle\Database\Binds;
 
 /**
  * A typed bind. The namespace is its direction and the class its Oracle

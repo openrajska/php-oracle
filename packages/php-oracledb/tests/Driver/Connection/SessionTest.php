@@ -2,18 +2,18 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Connection\SessionTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Connection\SessionTest;
 
 use Closure;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Contracts\Driver\Cursor;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Driver\Options;
-use Rajska\Oracle\Exceptions\ConnectionLostException;
-use Rajska\Oracle\Exceptions\TimeoutException;
-use Rajska\Oracle\Tests\Driver\TestCase;
-use Rajska\Oracle\Tracing;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Driver\Options;
+use Rajska\Oracle\Database\Exceptions\ConnectionLostException;
+use Rajska\Oracle\Database\Exceptions\TimeoutException;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Tracing;
 
 uses(TestCase::class);
 

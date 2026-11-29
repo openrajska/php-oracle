@@ -1,6 +1,6 @@
 # Errors
 
-Everything the library throws implements `Rajska\Oracle\Exceptions\OracleException`.
+Everything the library throws implements `Rajska\Oracle\Database\Exceptions\OracleException`.
 It never emits PHP warnings or notices, so your error handler only sees
 exceptions.
 

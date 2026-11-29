@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds;
+namespace Rajska\Oracle\Database\Binds;
 
 /**
  * A bind the server writes, read back with `Execution::out()`: `Out\` and

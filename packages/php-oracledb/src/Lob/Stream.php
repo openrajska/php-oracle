@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Lob;
+namespace Rajska\Oracle\Database\Lob;
 
 use Closure;
 

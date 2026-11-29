@@ -2,19 +2,19 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Values\ValueTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Values\ValueTest;
 
 use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Driver\Options;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\NumberMode;
-use Rajska\Oracle\Statement\TemporalMode;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Driver\Options;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\NumberMode;
+use Rajska\Oracle\Database\Statement\TemporalMode;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
 
 uses(TestCase::class);
 

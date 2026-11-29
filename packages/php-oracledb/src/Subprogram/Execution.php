@@ -2,11 +2,11 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Subprogram;
+namespace Rajska\Oracle\Database\Subprogram;
 
 use Override;
-use Rajska\Oracle\Contracts\Driver\Cursor as CursorContract;
-use Rajska\Oracle\Contracts\Driver\Response;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor as CursorContract;
+use Rajska\Oracle\Database\Contracts\Driver\Response;
 
 /**
  * A Call's execution as the user named it: OUT values keyed by parameter

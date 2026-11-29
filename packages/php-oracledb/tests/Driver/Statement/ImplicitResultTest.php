@@ -2,17 +2,17 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Statement\ImplicitResultTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Statement\ImplicitResultTest;
 
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Contracts\Driver\Cursor;
-use Rajska\Oracle\Contracts\Driver\Response;
-use Rajska\Oracle\Exceptions\QueryException;
-use Rajska\Oracle\Statement\KeyCase;
-use Rajska\Oracle\Statement\NumberMode;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor;
+use Rajska\Oracle\Database\Contracts\Driver\Response;
+use Rajska\Oracle\Database\Exceptions\QueryException;
+use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\NumberMode;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
 
 uses(TestCase::class);
 

@@ -2,17 +2,17 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Statement;
+namespace Rajska\Oracle\Database\Statement;
 
 use Generator;
 use IteratorAggregate;
 use Override;
-use Rajska\Oracle\ConnectionState;
-use Rajska\Oracle\Contracts\Driver\Cursor as CursorContract;
-use Rajska\Oracle\Contracts\Driver\Locator;
-use Rajska\Oracle\DataType\Type;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Lob\Lob;
+use Rajska\Oracle\Database\ConnectionState;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor as CursorContract;
+use Rajska\Oracle\Database\Contracts\Driver\Locator;
+use Rajska\Oracle\Database\DataType\Type;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Lob\Lob;
 
 /**
  * The rows of a query, read lazily, batch by batch, in one pass.

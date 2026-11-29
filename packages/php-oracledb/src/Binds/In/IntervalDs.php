@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\In;
+namespace Rajska\Oracle\Database\Binds\In;
 
-use Rajska\Oracle\Binds\Concerns\BindsIntervalDs;
-use Rajska\Oracle\Binds\SendsValue;
+use Rajska\Oracle\Database\Binds\Concerns\BindsIntervalDs;
+use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
  * INTERVAL DAY TO SECOND, from a `DateInterval` of days, hours, minutes,

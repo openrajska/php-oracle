@@ -2,21 +2,21 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Subprogram;
+namespace Rajska\Oracle\Database\Subprogram;
 
 use Exception;
-use Rajska\Oracle\Binds\ReturnsValue;
-use Rajska\Oracle\ConnectionState;
-use Rajska\Oracle\Contracts\Driver\Response;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Driver\Options;
-use Rajska\Oracle\Exceptions\Concerns\CarriesStatement;
-use Rajska\Oracle\Exceptions\OracleException;
-use Rajska\Oracle\Exceptions\UnsupportedException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\Execution;
-use Rajska\Oracle\Statement\OutValue;
-use Rajska\Oracle\Subprogram\Execution as CallExecution;
+use Rajska\Oracle\Database\Binds\ReturnsValue;
+use Rajska\Oracle\Database\ConnectionState;
+use Rajska\Oracle\Database\Contracts\Driver\Response;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Driver\Options;
+use Rajska\Oracle\Database\Exceptions\Concerns\CarriesStatement;
+use Rajska\Oracle\Database\Exceptions\OracleException;
+use Rajska\Oracle\Database\Exceptions\UnsupportedException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\Execution;
+use Rajska\Oracle\Database\Statement\OutValue;
+use Rajska\Oracle\Database\Subprogram\Execution as CallExecution;
 use ReflectionProperty;
 use SensitiveParameter;
 

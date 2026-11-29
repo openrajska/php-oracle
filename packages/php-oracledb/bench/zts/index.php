@@ -18,10 +18,10 @@ declare(strict_types = 1);
 // rolls back explicitly; Core's close() rolls back as part of the Release.
 require __DIR__ . '/../bootstrap.php';
 
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Oracle;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Oracle;
 
 $context = BenchContext::fromEnvironment();
 $config = $context->config(maxConnections: (int) getenv('WORKERS'));

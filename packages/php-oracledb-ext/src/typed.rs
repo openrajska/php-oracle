@@ -1,4 +1,4 @@
-//! Typed binds: `Rajska\Oracle\Binds\Bindable` objects. The class names the
+//! Typed binds: `Rajska\Oracle\Database\Binds\Bindable` objects. The class names the
 //! Oracle type, and the properties carry the rest (`direction`, `value`, plus
 //! `name` or `format`; spec #32 §7, §14).
 //!
@@ -22,10 +22,10 @@ use crate::type_name;
 use crate::vector;
 
 /// The interface every typed bind implements.
-pub const BIND_CLASS: &str = "Rajska\\Oracle\\Binds\\Bindable";
+pub const BIND_CLASS: &str = "Rajska\\Oracle\\Database\\Binds\\Bindable";
 
 /// The namespace every bind class lives in.
-const BIND_NAMESPACE: &str = "Rajska\\Oracle\\Binds\\";
+const BIND_NAMESPACE: &str = "Rajska\\Oracle\\Database\\Binds\\";
 
 /// The buffer an OUT or IN OUT text or RAW bind declares: PL/SQL's largest.
 const OUT_SIZE: usize = MAX_VARCHAR2;

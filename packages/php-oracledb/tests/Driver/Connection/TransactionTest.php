@@ -2,12 +2,12 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Connection\TransactionTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Connection\TransactionTest;
 
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Exceptions\QueryException;
-use Rajska\Oracle\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Exceptions\QueryException;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
 
 uses(TestCase::class);
 

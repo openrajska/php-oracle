@@ -2,11 +2,11 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Lob;
+namespace Rajska\Oracle\Database\Lob;
 
-use Rajska\Oracle\ConnectionState;
-use Rajska\Oracle\Contracts\Driver\Locator;
-use Rajska\Oracle\Exceptions\UsageException;
+use Rajska\Oracle\Database\ConnectionState;
+use Rajska\Oracle\Database\Contracts\Driver\Locator;
+use Rajska\Oracle\Database\Exceptions\UsageException;
 
 /**
  * A CLOB, NCLOB or BLOB value, read-only. CLOB and NCLOB text arrives as

@@ -2,9 +2,9 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Statement;
+namespace Rajska\Oracle\Database\Statement;
 
-use Rajska\Oracle\Exceptions\UsageException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
 
 /**
  * Options for one Execution and every Cursor and OUT value it produces.

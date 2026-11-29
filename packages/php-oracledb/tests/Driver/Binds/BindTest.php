@@ -2,18 +2,18 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Binds\BindTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Binds\BindTest;
 
 use DateTime;
 use DateTimeImmutable;
 use DomainException;
 use JsonSerializable;
 use Override;
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Contracts\Driver\Locator;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Contracts\Driver\Locator;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
 use stdClass;
 use Stringable;
 use Throwable;

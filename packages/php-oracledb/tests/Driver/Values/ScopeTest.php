@@ -2,16 +2,16 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Values\ScopeTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Values\ScopeTest;
 
-use Rajska\Oracle\Binds\Bindable;
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\InOut;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Contracts\Driver\Cursor as CursorContract;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Exceptions\UnsupportedException;
-use Rajska\Oracle\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Binds\Bindable;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\InOut;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor as CursorContract;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Exceptions\UnsupportedException;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
 
 uses(TestCase::class);
 

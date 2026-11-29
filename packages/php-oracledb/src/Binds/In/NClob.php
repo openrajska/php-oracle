@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\In;
+namespace Rajska\Oracle\Database\Binds\In;
 
-use Rajska\Oracle\Binds\Concerns\BindsLob;
-use Rajska\Oracle\Binds\SendsValue;
+use Rajska\Oracle\Database\Binds\Concerns\BindsLob;
+use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
  * NCLOB: text in the national character set, written from UTF-8 (a string

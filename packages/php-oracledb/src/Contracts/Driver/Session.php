@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Contracts\Driver;
+namespace Rajska\Oracle\Database\Contracts\Driver;
 
-use Rajska\Oracle\Driver\Options;
-use Rajska\Oracle\Tracing;
+use Rajska\Oracle\Database\Driver\Options;
+use Rajska\Oracle\Database\Tracing;
 use SensitiveParameter;
 
 /**

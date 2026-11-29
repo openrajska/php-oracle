@@ -2,11 +2,11 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\InOut;
+namespace Rajska\Oracle\Database\Binds\InOut;
 
-use Rajska\Oracle\Binds\Concerns\BindsText;
-use Rajska\Oracle\Binds\ReturnsValue;
-use Rajska\Oracle\Binds\SendsValue;
+use Rajska\Oracle\Database\Binds\Concerns\BindsText;
+use Rajska\Oracle\Database\Binds\ReturnsValue;
+use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
  * An IN OUT VARCHAR2 bind. Declares the largest buffer: 32767 bytes in PL/SQL.

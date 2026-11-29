@@ -2,20 +2,20 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Statement\StatementTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Statement\StatementTest;
 
 use Closure;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Contracts\Driver\Cursor;
-use Rajska\Oracle\Contracts\Driver\Locator;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Exceptions\QueryException;
-use Rajska\Oracle\Exceptions\UniqueViolationException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\KeyCase;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Tests\Driver\TestCase;
-use Rajska\Oracle\Tracing;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor;
+use Rajska\Oracle\Database\Contracts\Driver\Locator;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Exceptions\QueryException;
+use Rajska\Oracle\Database\Exceptions\UniqueViolationException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Tracing;
 
 uses(TestCase::class);
 

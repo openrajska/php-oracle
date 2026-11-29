@@ -2,14 +2,14 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Connection\OutputTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Connection\OutputTest;
 
 use Closure;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Exceptions\ConnectionLostException;
-use Rajska\Oracle\Oracle;
-use Rajska\Oracle\Statement\Options;
-use Rajska\Oracle\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Exceptions\ConnectionLostException;
+use Rajska\Oracle\Database\Oracle;
+use Rajska\Oracle\Database\Statement\Options;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
 
 uses(TestCase::class);
 

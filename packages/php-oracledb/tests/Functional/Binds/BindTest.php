@@ -2,24 +2,24 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Binds\BindTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Binds\BindTest;
 
 use Closure;
 use DateTimeImmutable;
 use Exception;
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\In\Boolean;
-use Rajska\Oracle\Binds\In\Number;
-use Rajska\Oracle\Binds\InOut;
-use Rajska\Oracle\Binds\InOut\PlsInteger;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Exceptions\ArrayDmlFailedException;
-use Rajska\Oracle\Exceptions\OracleException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\ArrayDml;
-use Rajska\Oracle\Statement\Execution;
-use Rajska\Oracle\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\In\Boolean;
+use Rajska\Oracle\Database\Binds\In\Number;
+use Rajska\Oracle\Database\Binds\InOut;
+use Rajska\Oracle\Database\Binds\InOut\PlsInteger;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Exceptions\ArrayDmlFailedException;
+use Rajska\Oracle\Database\Exceptions\OracleException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\ArrayDml;
+use Rajska\Oracle\Database\Statement\Execution;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
 use SensitiveParameter;
 use Throwable;
 use TypeError;
@@ -69,7 +69,7 @@ dataset('failures', function () {
     yield 'function(), the server refuses it' => [static fn (Connection $c, #[SensitiveParameter] string $secret): float | int | string | null => $c->function('bind_number', ['p_value' => $secret])->number()];
     yield 'function(), Core refuses it' => [static fn (Connection $c, #[SensitiveParameter] string $secret): float | int | string | null => $c->function('bind_number', ['p_value' => [$secret]])->number()];
     yield 'In\Number, not a decimal literal' => [static fn (Connection $c, #[SensitiveParameter] string $secret): Number => new In\Number("1e5$secret")];
-    yield 'InOut\Number, not a decimal literal' => [static fn (Connection $c, #[SensitiveParameter] string $secret): \Rajska\Oracle\Binds\InOut\Number => new InOut\Number("1e5$secret")];
+    yield 'InOut\Number, not a decimal literal' => [static fn (Connection $c, #[SensitiveParameter] string $secret): \Rajska\Oracle\Database\Binds\InOut\Number => new InOut\Number("1e5$secret")];
 });
 
 /**

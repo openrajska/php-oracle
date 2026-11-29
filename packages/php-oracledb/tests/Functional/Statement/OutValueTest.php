@@ -2,22 +2,22 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Statement\OutValueTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Statement\OutValueTest;
 
 use Closure;
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\InOut;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\DataType\SparseVector;
-use Rajska\Oracle\DataType\VectorFormat;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\Execution;
-use Rajska\Oracle\Statement\NumberMode;
-use Rajska\Oracle\Statement\Options;
-use Rajska\Oracle\Statement\OutValue;
-use Rajska\Oracle\Statement\TemporalMode;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\InOut;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\DataType\SparseVector;
+use Rajska\Oracle\Database\DataType\VectorFormat;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\Execution;
+use Rajska\Oracle\Database\Statement\NumberMode;
+use Rajska\Oracle\Database\Statement\Options;
+use Rajska\Oracle\Database\Statement\OutValue;
+use Rajska\Oracle\Database\Statement\TemporalMode;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
 
 uses(TestCase::class);
 
@@ -189,7 +189,7 @@ describe('getters', function (): void {
 
         $read = static fn (): string | null => $execution->out('sparse')->string();
 
-        expect($read)->toThrow(UsageException::class, "OUT bind 'sparse' holds Rajska\\Oracle\\DataType\\SparseVector, not a string. Read it with value().");
+        expect($read)->toThrow(UsageException::class, "OUT bind 'sparse' holds Rajska\\Oracle\\Database\\DataType\\SparseVector, not a string. Read it with value().");
     });
 });
 

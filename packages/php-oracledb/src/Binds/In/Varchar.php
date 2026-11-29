@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\In;
+namespace Rajska\Oracle\Database\Binds\In;
 
-use Rajska\Oracle\Binds\Concerns\BindsText;
-use Rajska\Oracle\Binds\SendsValue;
+use Rajska\Oracle\Database\Binds\Concerns\BindsText;
+use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
  * VARCHAR2: UTF-8 text, at most 32767 bytes. It also writes a LONG column;

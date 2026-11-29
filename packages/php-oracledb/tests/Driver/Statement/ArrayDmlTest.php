@@ -2,22 +2,22 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Statement\ArrayDmlTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Statement\ArrayDmlTest;
 
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\InOut;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Contracts\Driver\ArrayDml;
-use Rajska\Oracle\Contracts\Driver\Locator;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Exceptions\ArrayDmlFailedException;
-use Rajska\Oracle\Exceptions\QueryException;
-use Rajska\Oracle\Exceptions\RowFailure;
-use Rajska\Oracle\Exceptions\UniqueViolationException;
-use Rajska\Oracle\Exceptions\UnsupportedException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\InOut;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Contracts\Driver\ArrayDml;
+use Rajska\Oracle\Database\Contracts\Driver\Locator;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Exceptions\ArrayDmlFailedException;
+use Rajska\Oracle\Database\Exceptions\QueryException;
+use Rajska\Oracle\Database\Exceptions\RowFailure;
+use Rajska\Oracle\Database\Exceptions\UniqueViolationException;
+use Rajska\Oracle\Database\Exceptions\UnsupportedException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
 
 uses(TestCase::class);
 

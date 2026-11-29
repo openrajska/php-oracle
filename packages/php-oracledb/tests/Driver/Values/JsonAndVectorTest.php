@@ -2,25 +2,25 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Values\JsonAndVectorTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Values\JsonAndVectorTest;
 
 use ArrayObject;
 use DateTimeImmutable;
 use DateTimeZone;
 use JsonSerializable;
 use Override;
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\InOut;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\DataType\SparseVector;
-use Rajska\Oracle\DataType\VectorFormat;
-use Rajska\Oracle\Exceptions\UnsupportedException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\NumberMode;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Statement\TemporalMode;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\InOut;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\DataType\SparseVector;
+use Rajska\Oracle\Database\DataType\VectorFormat;
+use Rajska\Oracle\Database\Exceptions\UnsupportedException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\NumberMode;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Statement\TemporalMode;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
 
 uses(TestCase::class);
 

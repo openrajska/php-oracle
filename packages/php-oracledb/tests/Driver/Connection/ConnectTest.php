@@ -2,17 +2,17 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Connection\ConnectTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Connection\ConnectTest;
 
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
-use Rajska\Oracle\ConnectionConfig;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Driver\ExtensionManager;
-use Rajska\Oracle\Exceptions\ConfigurationException;
-use Rajska\Oracle\Exceptions\ConnectionException;
-use Rajska\Oracle\Exceptions\UniqueViolationException;
-use Rajska\Oracle\Oracle;
-use Rajska\Oracle\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\ConnectionConfig;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Driver\ExtensionManager;
+use Rajska\Oracle\Database\Exceptions\ConfigurationException;
+use Rajska\Oracle\Database\Exceptions\ConnectionException;
+use Rajska\Oracle\Database\Exceptions\UniqueViolationException;
+use Rajska\Oracle\Database\Oracle;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
 use ReflectionClass;
 use RuntimeException;
 use WeakMap;
@@ -521,9 +521,9 @@ function runChild(string $dsn): void
     $autoload = \dirname(__DIR__, 3) . '/vendor/autoload.php';
     $code = <<<'PHP'
         require $argv[1];
-        $config = Rajska\Oracle\Tests\TestCase::config(dsn: $argv[2]);
-        $connection = new Rajska\Oracle\Driver\ExtensionManager()->connect($config);
-        $connection->execute('select 1 from dual', [], new Rajska\Oracle\Driver\Options(true, null, 100, new Rajska\Oracle\Statement\ValueMapping(), Rajska\Oracle\Statement\RowShape::Assoc, Rajska\Oracle\Statement\KeyCase::Native))->cursor()?->fetchBatch();
+        $config = Rajska\Oracle\Database\Tests\TestCase::config(dsn: $argv[2]);
+        $connection = new Rajska\Oracle\Database\Driver\ExtensionManager()->connect($config);
+        $connection->execute('select 1 from dual', [], new Rajska\Oracle\Database\Driver\Options(true, null, 100, new Rajska\Oracle\Database\Statement\ValueMapping(), Rajska\Oracle\Database\Statement\RowShape::Assoc, Rajska\Oracle\Database\Statement\KeyCase::Native))->cursor()?->fetchBatch();
         $connection->close();
         echo 'connected';
         PHP;

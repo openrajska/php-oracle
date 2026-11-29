@@ -2,13 +2,13 @@
 
 declare(strict_types = 1);
 
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Statement\KeyCase;
-use Rajska\Oracle\Statement\LobMode;
-use Rajska\Oracle\Statement\Options;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Statement\ValueMapping;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\LobMode;
+use Rajska\Oracle\Database\Statement\Options;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Statement\ValueMapping;
 
 // Where Core's time goes: the same work timed at three depths, plus the
 // Round trips each costs.
@@ -21,13 +21,13 @@ use Rajska\Oracle\Statement\ValueMapping;
 // Medians over rounds × iterations in one process; read the proportions.
 require __DIR__ . '/bootstrap.php';
 
-use Rajska\Oracle\Bench\Stats;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Driver\ExtensionManager;
-use Rajska\Oracle\Driver\ExtensionSession;
-use Rajska\Oracle\Driver\Options as DriverOptions;
-use Rajska\Oracle\Extension;
-use Rajska\Oracle\Oracle;
+use Rajska\Oracle\Database\Bench\Stats;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Driver\ExtensionManager;
+use Rajska\Oracle\Database\Driver\ExtensionSession;
+use Rajska\Oracle\Database\Driver\Options as DriverOptions;
+use Rajska\Oracle\Database\Extension;
+use Rajska\Oracle\Database\Oracle;
 
 parse_str(implode('&', array_slice($argv, 1)), $options);
 $rounds = (int) ($options['rounds'] ?? 5);

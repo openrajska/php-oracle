@@ -2,14 +2,14 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Statement\ArrayDmlTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Statement\ArrayDmlTest;
 
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Exceptions\ArrayDmlFailedException;
-use Rajska\Oracle\Exceptions\RowFailure;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\OutValue;
-use Rajska\Oracle\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Exceptions\ArrayDmlFailedException;
+use Rajska\Oracle\Database\Exceptions\RowFailure;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\OutValue;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
 
 uses(TestCase::class);
 

@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Exceptions\Concerns;
+namespace Rajska\Oracle\Database\Exceptions\Concerns;
 
 use Throwable;
 

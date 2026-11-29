@@ -1,4 +1,4 @@
-//! `Rajska\Oracle\Extension\Cursor`: the rows of one query, read in batches
+//! `Rajska\Oracle\Database\Extension\Cursor`: the rows of one query, read in batches
 //! of `fetchSize` rows, each batch at most one Round trip (spec #32 §6, §14).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -332,7 +332,7 @@ fn put(e: ext_php_rs::error::Error) -> Error {
 }
 
 #[php_class]
-#[php(name = "Rajska\\Oracle\\Extension\\Cursor")]
+#[php(name = "Rajska\\Oracle\\Database\\Extension\\Cursor")]
 #[php(flags = ClassFlags::Final)]
 pub struct NativeCursor {
     /// Emptied by `close()` and by the Connection's Release. Declared

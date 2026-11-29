@@ -10,8 +10,8 @@ declare(strict_types = 1);
 //   php -d extension=<oracledb> schema.php
 require __DIR__ . '/bootstrap.php';
 
-use Rajska\Oracle\ConnectionConfig;
-use Rajska\Oracle\Oracle;
+use Rajska\Oracle\Database\ConnectionConfig;
+use Rajska\Oracle\Database\Oracle;
 
 $context = BenchContext::fromEnvironment();
 $admin = Oracle::connect(new ConnectionConfig(

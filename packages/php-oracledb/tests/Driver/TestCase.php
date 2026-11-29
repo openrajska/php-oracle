@@ -2,17 +2,17 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver;
+namespace Rajska\Oracle\Database\Tests\Driver;
 
 use Override;
-use Rajska\Oracle\Contracts\Driver\Manager;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Driver\ExtensionManager;
-use Rajska\Oracle\Driver\Options;
-use Rajska\Oracle\Statement\KeyCase;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Tests\TestCase as BaseTestCase;
+use Rajska\Oracle\Database\Contracts\Driver\Manager;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Driver\ExtensionManager;
+use Rajska\Oracle\Database\Driver\Options;
+use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Tests\TestCase as BaseTestCase;
 
 /**
  * The tests of the Driver contract, the seam every backend implements:

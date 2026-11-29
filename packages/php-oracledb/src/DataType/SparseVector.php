@@ -2,9 +2,9 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\DataType;
+namespace Rajska\Oracle\Database\DataType;
 
-use Rajska\Oracle\Exceptions\UsageException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
 
 /**
  * A sparse VECTOR: how many dimensions it has, and its non-zero values keyed

@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\In;
+namespace Rajska\Oracle\Database\Binds\In;
 
-use Rajska\Oracle\Binds\Concerns\BindsTemporal;
-use Rajska\Oracle\Binds\SendsValue;
+use Rajska\Oracle\Database\Binds\Concerns\BindsTemporal;
+use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
  * TIMESTAMP: stores the object's Wall clock, its zone ignored, to the

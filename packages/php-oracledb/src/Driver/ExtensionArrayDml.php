@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Driver;
+namespace Rajska\Oracle\Database\Driver;
 
 use Override;
-use Rajska\Oracle\Contracts\Driver\ArrayDml;
+use Rajska\Oracle\Database\Contracts\Driver\ArrayDml;
 
 /**
  * @internal

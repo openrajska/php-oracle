@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-use Rajska\Oracle\Connection;
+use Rajska\Oracle\Database\Connection;
 
 /**
  * The Connection the running test creates and seeds its objects through.

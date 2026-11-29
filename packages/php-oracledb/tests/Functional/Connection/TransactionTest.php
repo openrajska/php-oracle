@@ -2,17 +2,17 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Connection\TransactionTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Connection\TransactionTest;
 
 use Closure;
 use DomainException;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Exceptions\ConnectionLostException;
-use Rajska\Oracle\Exceptions\QueryException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Oracle;
-use Rajska\Oracle\Statement\Execution;
-use Rajska\Oracle\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Exceptions\ConnectionLostException;
+use Rajska\Oracle\Database\Exceptions\QueryException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Oracle;
+use Rajska\Oracle\Database\Statement\Execution;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
 use RuntimeException;
 use Throwable;
 use TypeError;

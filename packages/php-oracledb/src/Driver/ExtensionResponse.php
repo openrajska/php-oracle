@@ -2,11 +2,11 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Driver;
+namespace Rajska\Oracle\Database\Driver;
 
 use Override;
-use Rajska\Oracle\Contracts\Driver\Cursor;
-use Rajska\Oracle\Contracts\Driver\Response;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor;
+use Rajska\Oracle\Database\Contracts\Driver\Response;
 
 /**
  * @internal

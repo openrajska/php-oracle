@@ -6,7 +6,7 @@
 //! |                           | shortest round-trip text)                   |
 //! | INT8                      | `list<int>`                                 |
 //! | BINARY                    | `list<int>` of bytes (8 dimensions each)    |
-//! | sparse                    | `Rajska\Oracle\DataType\SparseVector`       |
+//! | sparse                    | `Rajska\Oracle\Database\DataType\SparseVector`       |
 //!
 //! A sparse VECTOR becomes a `SparseVector` through
 //! `SparseVector::fromDriver(int $dimensions, array $values)`, the one Core
@@ -27,7 +27,7 @@ use crate::error::Error;
 use crate::value::widen;
 
 /// The Core class a sparse VECTOR becomes.
-pub const SPARSE_VECTOR_CLASS: &str = "Rajska\\Oracle\\DataType\\SparseVector";
+pub const SPARSE_VECTOR_CLASS: &str = "Rajska\\Oracle\\Database\\DataType\\SparseVector";
 
 /// The most non-zero values a sparse VECTOR sends (its count is 16 bits).
 const MAX_SPARSE_VALUES: usize = 65535;

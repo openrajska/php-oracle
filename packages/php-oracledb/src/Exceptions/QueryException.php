@@ -2,9 +2,9 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Exceptions;
+namespace Rajska\Oracle\Database\Exceptions;
 
-use Rajska\Oracle\Exceptions\Concerns\CarriesStatement;
+use Rajska\Oracle\Database\Exceptions\Concerns\CarriesStatement;
 use RuntimeException;
 use Throwable;
 

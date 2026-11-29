@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\In;
+namespace Rajska\Oracle\Database\Binds\In;
 
-use Rajska\Oracle\Binds\Concerns\BindsText;
-use Rajska\Oracle\Binds\SendsValue;
+use Rajska\Oracle\Database\Binds\Concerns\BindsText;
+use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
  * CHAR: fixed-length text, compared blank-padded (`new In\Char('AB')` matches a

@@ -2,29 +2,29 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Values\ObjectTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Values\ObjectTest;
 
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
-use Rajska\Oracle\Binds\Bindable;
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\InOut;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Contracts\Driver\Cursor as CursorContract;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\DataType\Type;
-use Rajska\Oracle\Exceptions\OracleException;
-use Rajska\Oracle\Exceptions\QueryException;
-use Rajska\Oracle\Exceptions\UnsupportedException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\KeyCase;
-use Rajska\Oracle\Statement\NumberMode;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Statement\TemporalMode;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Binds\Bindable;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\InOut;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor as CursorContract;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\DataType\Type;
+use Rajska\Oracle\Database\Exceptions\OracleException;
+use Rajska\Oracle\Database\Exceptions\QueryException;
+use Rajska\Oracle\Database\Exceptions\UnsupportedException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\NumberMode;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Statement\TemporalMode;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
 
 uses(TestCase::class);
 

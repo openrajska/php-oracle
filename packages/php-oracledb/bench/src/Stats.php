@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Bench;
+namespace Rajska\Oracle\Database\Bench;
 
 use InvalidArgumentException;
 

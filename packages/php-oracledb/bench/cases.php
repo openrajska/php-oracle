@@ -12,20 +12,20 @@ declare(strict_types = 1);
 //
 // oci8 never sees Core's classes and Core never calls oci8: each case runs
 // in a process that loads only its own extension (see run.php).
-use Rajska\Oracle\Bench\Oci8Values;
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\ConnectionConfig;
-use Rajska\Oracle\Oracle;
-use Rajska\Oracle\Statement\Cursor;
-use Rajska\Oracle\Statement\Execution;
-use Rajska\Oracle\Statement\LobMode;
-use Rajska\Oracle\Statement\NumberMode;
-use Rajska\Oracle\Statement\Options;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Statement\TemporalMode;
-use Rajska\Oracle\Statement\ValueMapping;
+use Rajska\Oracle\Database\Bench\Oci8Values;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\ConnectionConfig;
+use Rajska\Oracle\Database\Oracle;
+use Rajska\Oracle\Database\Statement\Cursor;
+use Rajska\Oracle\Database\Statement\Execution;
+use Rajska\Oracle\Database\Statement\LobMode;
+use Rajska\Oracle\Database\Statement\NumberMode;
+use Rajska\Oracle\Database\Statement\Options;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Statement\TemporalMode;
+use Rajska\Oracle\Database\Statement\ValueMapping;
 
 const SQL_SCALAR = "begin bench_echo_out(:p_num, :p_str, to_date(:p_date, 'YYYY-MM-DD HH24:MI:SS'), :o_num, :o_str, :o_date); end;";
 const SQL_FETCH = 'select id, qty, amount, ratio, code, label, note, created_at, updated_at from bench_rows';

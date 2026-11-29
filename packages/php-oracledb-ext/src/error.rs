@@ -1,4 +1,4 @@
-//! Errors, and how they cross into PHP as `Rajska\Oracle\Extension\Exception`.
+//! Errors, and how they cross into PHP as `Rajska\Oracle\Database\Extension\Exception`.
 //!
 //! Every native method body runs through [`run`]: it catches panics, and turns
 //! an [`Error`] into the native exception, whose `kind` tells Core's
@@ -406,10 +406,10 @@ fn runtime_exception() -> &'static ClassEntry {
     unsafe { spl_ce_RuntimeException.as_ref() }.expect("SPL registers RuntimeException")
 }
 
-/// `Rajska\Oracle\Extension\Exception`: thrown by every native method.
+/// `Rajska\Oracle\Database\Extension\Exception`: thrown by every native method.
 /// Only the Extension creates it; Core translates it and never shows it.
 #[php_class]
-#[php(name = "Rajska\\Oracle\\Extension\\Exception")]
+#[php(name = "Rajska\\Oracle\\Database\\Extension\\Exception")]
 #[php(extends(ce = runtime_exception, stub = "\\RuntimeException"))]
 #[php(flags = ClassFlags::Final)]
 // Default: the engine creates the object (with message and code) before

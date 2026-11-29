@@ -2,11 +2,11 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests;
+namespace Rajska\Oracle\Database\Tests;
 
 use PHPUnit\Framework\TestCase as BaseTestCase;
-use Rajska\Oracle\ConnectionConfig;
-use Rajska\Oracle\Oracle;
+use Rajska\Oracle\Database\ConnectionConfig;
+use Rajska\Oracle\Database\Oracle;
 use RuntimeException;
 
 /**

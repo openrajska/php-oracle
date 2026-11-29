@@ -2,12 +2,12 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional;
+namespace Rajska\Oracle\Database\Tests\Functional;
 
 use Override;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Oracle;
-use Rajska\Oracle\Tests\TestCase as BaseTestCase;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Oracle;
+use Rajska\Oracle\Database\Tests\TestCase as BaseTestCase;
 
 /**
  * The tests of Core's public API, as an application uses it:

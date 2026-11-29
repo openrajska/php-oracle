@@ -2,9 +2,9 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Contracts\Driver;
+namespace Rajska\Oracle\Database\Contracts\Driver;
 
-use Rajska\Oracle\Lob\Type;
+use Rajska\Oracle\Database\Lob\Type;
 
 /**
  * A LOB locator of a Backend, read chunk by chunk.

@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\In;
+namespace Rajska\Oracle\Database\Binds\In;
 
-use Rajska\Oracle\Binds\Concerns\BindsNumber;
-use Rajska\Oracle\Binds\SendsValue;
+use Rajska\Oracle\Database\Binds\Concerns\BindsNumber;
+use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
  * NUMBER, exact. A float binds as the decimal its shortest round-trip text

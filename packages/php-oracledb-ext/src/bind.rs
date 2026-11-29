@@ -18,7 +18,7 @@
 //! Anything else, and every naming mistake, is a `usage` error raised before
 //! any Round trip, naming the fix. Messages name the bind, never its value.
 //!
-//! A typed bind (`Rajska\Oracle\Binds\Bind`) binds as its declared type (see
+//! A typed bind (`Rajska\Oracle\Database\Binds\Bind`) binds as its declared type (see
 //! [`crate::typed`]).
 //!
 //! A CLOB, NCLOB or BLOB value is written into a temporary LOB by
@@ -46,8 +46,8 @@ use crate::typed::{self, Typed};
 use crate::value::cell;
 
 /// Core's Cursor and the native one: passing either back is later.
-const CORE_CURSOR_CLASS: &str = "Rajska\\Oracle\\Statement\\Cursor";
-const NATIVE_CURSOR_CLASS: &str = "Rajska\\Oracle\\Extension\\Cursor";
+const CORE_CURSOR_CLASS: &str = "Rajska\\Oracle\\Database\\Statement\\Cursor";
+const NATIVE_CURSOR_CLASS: &str = "Rajska\\Oracle\\Database\\Extension\\Cursor";
 
 /// The longest string that binds as VARCHAR2 (PL/SQL's limit).
 pub const MAX_VARCHAR2: usize = 32767;

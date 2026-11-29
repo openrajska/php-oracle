@@ -2,11 +2,11 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Driver;
+namespace Rajska\Oracle\Database\Driver;
 
-use Rajska\Oracle\Statement\KeyCase;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Statement\ValueMapping;
+use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Statement\ValueMapping;
 
 /**
  * The fully resolved options Core passes on every call: the user's

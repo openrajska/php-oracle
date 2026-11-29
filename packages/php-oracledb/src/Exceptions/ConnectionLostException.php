@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Exceptions;
+namespace Rajska\Oracle\Database\Exceptions;
 
 /**
  * The Session is gone: a Broken Connection. Thrown by the call that saw it

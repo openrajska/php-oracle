@@ -2,13 +2,13 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Connection\ConfigurationTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Connection\ConfigurationTest;
 
-use Rajska\Oracle\ConnectionConfig;
-use Rajska\Oracle\Exceptions\ConfigurationException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\Options;
-use Rajska\Oracle\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\ConnectionConfig;
+use Rajska\Oracle\Database\Exceptions\ConfigurationException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\Options;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
 
 uses(TestCase::class);
 
@@ -73,9 +73,9 @@ describe('validation', function (): void {
             $messages = [];
             foreach ([['maxConnections' => 0], ['statementCacheSize' => -1], ['connectTimeout' => 0]] as $invalid) {
                 try {
-                    new Rajska\Oracle\ConnectionConfig(...$fields, ...$invalid);
+                    new Rajska\Oracle\Database\ConnectionConfig(...$fields, ...$invalid);
                     $messages[] = 'accepted';
-                } catch (Rajska\Oracle\Exceptions\ConfigurationException $e) {
+                } catch (Rajska\Oracle\Database\Exceptions\ConfigurationException $e) {
                     $messages[] = $e->getMessage();
                 }
             }

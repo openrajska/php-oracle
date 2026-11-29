@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Exceptions;
+namespace Rajska\Oracle\Database\Exceptions;
 
 /**
  * ORA-00001: a unique constraint was violated.

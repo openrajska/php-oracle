@@ -2,9 +2,9 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle;
+namespace Rajska\Oracle\Database;
 
-use Rajska\Oracle\Driver\ExtensionManager;
+use Rajska\Oracle\Database\Driver\ExtensionManager;
 
 /**
  * The entry point.

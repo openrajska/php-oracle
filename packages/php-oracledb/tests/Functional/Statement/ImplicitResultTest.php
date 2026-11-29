@@ -2,16 +2,16 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Statement\ImplicitResultTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Statement\ImplicitResultTest;
 
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Statement\Column;
-use Rajska\Oracle\Statement\KeyCase;
-use Rajska\Oracle\Statement\NumberMode;
-use Rajska\Oracle\Statement\Options;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Statement\Column;
+use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\NumberMode;
+use Rajska\Oracle\Database\Statement\Options;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
 
 uses(TestCase::class);
 

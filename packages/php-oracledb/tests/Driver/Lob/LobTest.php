@@ -2,19 +2,19 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Lob\LobTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Lob\LobTest;
 
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Contracts\Driver\Cursor;
-use Rajska\Oracle\Contracts\Driver\Locator;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Driver\Options;
-use Rajska\Oracle\Exceptions\UnsupportedException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Lob\Type;
-use Rajska\Oracle\Statement\LobMode;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor;
+use Rajska\Oracle\Database\Contracts\Driver\Locator;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Driver\Options;
+use Rajska\Oracle\Database\Exceptions\UnsupportedException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Lob\Type;
+use Rajska\Oracle\Database\Statement\LobMode;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
 
 uses(TestCase::class);
 

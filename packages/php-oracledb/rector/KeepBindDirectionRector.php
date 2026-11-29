@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Rector;
+namespace Rajska\Oracle\Database\Rector;
 
 use PhpParser\Node;
 use PhpParser\Node\Name;
@@ -20,7 +20,7 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
  */
 final class KeepBindDirectionRector extends AbstractRector
 {
-    private const string BIND = '/^Rajska\\\\Oracle\\\\Binds\\\\(In|Out|InOut)\\\\\w+$/';
+    private const string BIND = '/^Rajska\\\\Oracle\\\\Database\\\\Binds\\\\(In|Out|InOut)\\\\\w+$/';
 
     public function getRuleDefinition(): RuleDefinition
     {

@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\In;
+namespace Rajska\Oracle\Database\Binds\In;
 
-use Rajska\Oracle\Binds\Concerns\BindsIntervalYm;
-use Rajska\Oracle\Binds\SendsValue;
+use Rajska\Oracle\Database\Binds\Concerns\BindsIntervalYm;
+use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
  * INTERVAL YEAR TO MONTH, from a `DateInterval` of years and months

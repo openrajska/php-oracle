@@ -2,26 +2,26 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle;
+namespace Rajska\Oracle\Database;
 
 use Closure;
 use Error;
 use Exception;
-use Rajska\Oracle\Binds\InOut;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Binds\ReturnsValue;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Driver\Options as DriverOptions;
-use Rajska\Oracle\Exceptions\ArrayDmlFailedException;
-use Rajska\Oracle\Exceptions\OracleException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\ArrayDml;
-use Rajska\Oracle\Statement\Cursor;
-use Rajska\Oracle\Statement\Execution;
-use Rajska\Oracle\Statement\Options;
-use Rajska\Oracle\Statement\OutValue;
-use Rajska\Oracle\Subprogram\Call;
-use Rajska\Oracle\Subprogram\PendingFunction;
+use Rajska\Oracle\Database\Binds\InOut;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Binds\ReturnsValue;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Driver\Options as DriverOptions;
+use Rajska\Oracle\Database\Exceptions\ArrayDmlFailedException;
+use Rajska\Oracle\Database\Exceptions\OracleException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\ArrayDml;
+use Rajska\Oracle\Database\Statement\Cursor;
+use Rajska\Oracle\Database\Statement\Execution;
+use Rajska\Oracle\Database\Statement\Options;
+use Rajska\Oracle\Database\Statement\OutValue;
+use Rajska\Oracle\Database\Subprogram\Call;
+use Rajska\Oracle\Database\Subprogram\PendingFunction;
 use ReflectionProperty;
 use SensitiveParameter;
 use Throwable;

@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Statement;
+namespace Rajska\Oracle\Database\Statement;
 
 /**
  * How DATE, TIMESTAMP, TSTZ and TSLTZ values reach PHP: as

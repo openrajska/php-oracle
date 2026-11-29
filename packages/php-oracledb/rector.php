@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 use Pest\Rector\Rules\Pest2ToPest3\UsesToExtendRector;
 use Pest\Rector\Set\PestSetList;
-use Rajska\Oracle\Rector\KeepBindDirectionRector;
+use Rajska\Oracle\Database\Rector\KeepBindDirectionRector;
 use Rector\Config\RectorConfig;
 
 return RectorConfig::configure()

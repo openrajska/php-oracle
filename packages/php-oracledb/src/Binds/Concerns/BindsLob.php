@@ -2,9 +2,9 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\Concerns;
+namespace Rajska\Oracle\Database\Binds\Concerns;
 
-use Rajska\Oracle\Exceptions\UsageException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
 use SensitiveParameter;
 
 /**

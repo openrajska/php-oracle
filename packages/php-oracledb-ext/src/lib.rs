@@ -3,7 +3,7 @@
 //! The module version PHP reports (`phpversion('oracledb')`) is this
 //! crate's Cargo version, the contract version Core checks.
 //!
-//! Its native surface (spec #32 §14) lives in `Rajska\Oracle\Extension\`;
+//! Its native surface (spec #32 §14) lives in `Rajska\Oracle\Database\Extension\`;
 //! Core reaches it only through its Extension adapter.
 
 // PHP on Windows uses the vectorcall ABI, still unstable in Rust (C18).

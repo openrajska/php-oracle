@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\In;
+namespace Rajska\Oracle\Database\Binds\In;
 
-use Rajska\Oracle\Binds\Concerns\BindsVector;
-use Rajska\Oracle\Binds\SendsValue;
+use Rajska\Oracle\Database\Binds\Concerns\BindsVector;
+use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
  * VECTOR: a dense one from a `list` of numbers, a sparse one from a

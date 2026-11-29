@@ -90,13 +90,13 @@ Anything else needs a typed bind. In particular:
 
 ## Typed binds
 
-Each Oracle type has a class in each direction: `Rajska\Oracle\Binds\In\`,
+Each Oracle type has a class in each direction: `Rajska\Oracle\Database\Binds\In\`,
 `Out\` and `InOut\`. The namespace is the direction and the class the type:
 
 ```php no-run
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\InOut;
-use Rajska\Oracle\Binds\Out;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\InOut;
+use Rajska\Oracle\Database\Binds\Out;
 
 new In\Varchar('Ada');      // IN: sends the value
 new Out\Number();           // OUT: takes no value

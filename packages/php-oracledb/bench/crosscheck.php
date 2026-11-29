@@ -9,7 +9,7 @@ declare(strict_types = 1);
 //   php -d extension=oci8 -d extension=<oracledb> crosscheck.php
 require __DIR__ . '/bootstrap.php';
 
-use Rajska\Oracle\Bench\Oci8Values;
+use Rajska\Oracle\Database\Bench\Oci8Values;
 
 $context = BenchContext::fromEnvironment();
 $cases = bench_cases();

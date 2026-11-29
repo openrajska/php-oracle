@@ -2,18 +2,18 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Subprogram;
+namespace Rajska\Oracle\Database\Subprogram;
 
 use Closure;
 use DateInterval;
 use DateTimeImmutable;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Binds\ReturnsValue;
-use Rajska\Oracle\DataType\SparseVector;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Lob\Lob;
-use Rajska\Oracle\Statement\Cursor;
-use Rajska\Oracle\Statement\OutValue;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Binds\ReturnsValue;
+use Rajska\Oracle\Database\DataType\SparseVector;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Lob\Lob;
+use Rajska\Oracle\Database\Statement\Cursor;
+use Rajska\Oracle\Database\Statement\OutValue;
 
 /**
  * A pending function Call: nothing runs until a terminal names the return

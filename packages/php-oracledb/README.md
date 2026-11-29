@@ -46,8 +46,8 @@ to run.
 ## Quick start
 
 ```php no-run
-use Rajska\Oracle\ConnectionConfig;
-use Rajska\Oracle\Oracle;
+use Rajska\Oracle\Database\ConnectionConfig;
+use Rajska\Oracle\Database\Oracle;
 
 $connection = Oracle::connect(new ConnectionConfig(
     dsn: 'db.example.com:1521/FREEPDB1',
@@ -128,9 +128,9 @@ way its Session goes back to the Pool, and an open transaction rolls back.
 - [Known limitations](docs/known-limitations.md)
 
 Every PHP example in these docs runs in Core's test suite. Examples assume
-`use` imports of the classes they name: `Rajska\Oracle\*`, the bind
-namespaces `Rajska\Oracle\Binds\In`, `Out` and `InOut`, and the exceptions in
-`Rajska\Oracle\Exceptions\*`.
+`use` imports of the classes they name: `Rajska\Oracle\Database\*`, the bind
+namespaces `Rajska\Oracle\Database\Binds\In`, `Out` and `InOut`, and the exceptions in
+`Rajska\Oracle\Database\Exceptions\*`.
 
 The vocabulary (Session, Release, Round trip, Call, Implicit result…) is
 defined in the [glossary](GLOSSARY.md).

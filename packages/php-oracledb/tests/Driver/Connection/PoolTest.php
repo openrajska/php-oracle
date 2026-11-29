@@ -2,22 +2,22 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Driver\Connection\PoolTest;
+namespace Rajska\Oracle\Database\Tests\Driver\Connection\PoolTest;
 
 use Closure;
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\Exceptions\ArrayDmlFailedException;
-use Rajska\Oracle\Exceptions\ConnectionException;
-use Rajska\Oracle\Exceptions\ConnectionLostException;
-use Rajska\Oracle\Exceptions\PoolExhaustedException;
-use Rajska\Oracle\Exceptions\UniqueViolationException;
-use Rajska\Oracle\Statement\KeyCase;
-use Rajska\Oracle\Statement\NumberMode;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Tests\Driver\TestCase;
-use Rajska\Oracle\Tracing;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Exceptions\ArrayDmlFailedException;
+use Rajska\Oracle\Database\Exceptions\ConnectionException;
+use Rajska\Oracle\Database\Exceptions\ConnectionLostException;
+use Rajska\Oracle\Database\Exceptions\PoolExhaustedException;
+use Rajska\Oracle\Database\Exceptions\UniqueViolationException;
+use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\NumberMode;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Tracing;
 
 uses(TestCase::class);
 

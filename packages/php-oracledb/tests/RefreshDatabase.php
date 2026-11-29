@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests;
+namespace Rajska\Oracle\Database\Tests;
 
 use Override;
 

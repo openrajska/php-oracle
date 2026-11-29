@@ -35,9 +35,9 @@ it:
 // tests/install-schema.php
 require __DIR__ . '/../vendor/autoload.php';
 
-use Rajska\Oracle\ConnectionConfig;
-use Rajska\Oracle\Exceptions\ConnectionException;
-use Rajska\Oracle\Oracle;
+use Rajska\Oracle\Database\ConnectionConfig;
+use Rajska\Oracle\Database\Exceptions\ConnectionException;
+use Rajska\Oracle\Database\Oracle;
 
 $config = new ConnectionConfig(
     dsn: getenv('DATABASE_DSN'),

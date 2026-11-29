@@ -20,14 +20,14 @@
     },
     "autoload": {
         "psr-4": {
-            "Rajska\\Oracle\\": "src/"
+            "Rajska\\Oracle\\Database\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Rajska\\Oracle\\Bench\\": "bench/src/",
-            "Rajska\\Oracle\\Rector\\": "rector/",
-            "Rajska\\Oracle\\Tests\\": "tests/"
+            "Rajska\\Oracle\\Database\\Bench\\": "bench/src/",
+            "Rajska\\Oracle\\Database\\Rector\\": "rector/",
+            "Rajska\\Oracle\\Database\\Tests\\": "tests/"
         }
     },
     "config": {

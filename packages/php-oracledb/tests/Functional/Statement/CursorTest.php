@@ -2,24 +2,24 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Statement\CursorTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Statement\CursorTest;
 
 use Closure;
 use Fiber;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\DataType\Type;
-use Rajska\Oracle\DataType\VectorFormat;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Lob\Lob;
-use Rajska\Oracle\Statement\Column;
-use Rajska\Oracle\Statement\Cursor;
-use Rajska\Oracle\Statement\KeyCase;
-use Rajska\Oracle\Statement\NumberMode;
-use Rajska\Oracle\Statement\Options;
-use Rajska\Oracle\Statement\RowShape;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\DataType\Type;
+use Rajska\Oracle\Database\DataType\VectorFormat;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Lob\Lob;
+use Rajska\Oracle\Database\Statement\Column;
+use Rajska\Oracle\Database\Statement\Cursor;
+use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\NumberMode;
+use Rajska\Oracle\Database\Statement\Options;
+use Rajska\Oracle\Database\Statement\RowShape;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
 
 uses(TestCase::class);
 

@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Statement;
+namespace Rajska\Oracle\Database\Statement;
 
 /**
  * How a non-integral NUMBER reaches PHP: an exact string, or a `float`.

@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\Concerns;
+namespace Rajska\Oracle\Database\Binds\Concerns;
 
 use SensitiveParameter;
 

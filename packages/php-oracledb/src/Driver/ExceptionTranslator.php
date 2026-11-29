@@ -2,21 +2,21 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Driver;
+namespace Rajska\Oracle\Database\Driver;
 
-use Rajska\Oracle\Exceptions\ArrayDmlFailedException;
-use Rajska\Oracle\Exceptions\ConfigurationException;
-use Rajska\Oracle\Exceptions\ConnectionException;
-use Rajska\Oracle\Exceptions\ConnectionLostException;
-use Rajska\Oracle\Exceptions\OracleException;
-use Rajska\Oracle\Exceptions\PoolExhaustedException;
-use Rajska\Oracle\Exceptions\QueryException;
-use Rajska\Oracle\Exceptions\RowFailure;
-use Rajska\Oracle\Exceptions\TimeoutException;
-use Rajska\Oracle\Exceptions\UniqueViolationException;
-use Rajska\Oracle\Exceptions\UnsupportedException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Extension\Exception;
+use Rajska\Oracle\Database\Exceptions\ArrayDmlFailedException;
+use Rajska\Oracle\Database\Exceptions\ConfigurationException;
+use Rajska\Oracle\Database\Exceptions\ConnectionException;
+use Rajska\Oracle\Database\Exceptions\ConnectionLostException;
+use Rajska\Oracle\Database\Exceptions\OracleException;
+use Rajska\Oracle\Database\Exceptions\PoolExhaustedException;
+use Rajska\Oracle\Database\Exceptions\QueryException;
+use Rajska\Oracle\Database\Exceptions\RowFailure;
+use Rajska\Oracle\Database\Exceptions\TimeoutException;
+use Rajska\Oracle\Database\Exceptions\UniqueViolationException;
+use Rajska\Oracle\Database\Exceptions\UnsupportedException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Extension\Exception;
 
 /**
  * The one place where the Extension's exception becomes Core's: its `kind`

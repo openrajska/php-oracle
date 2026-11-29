@@ -1,4 +1,4 @@
-//! `Rajska\Oracle\Extension\Lob`: a CLOB, NCLOB or BLOB locator, read chunk
+//! `Rajska\Oracle\Database\Extension\Lob`: a CLOB, NCLOB or BLOB locator, read chunk
 //! by chunk; and `LobMode::Inline`, which reads the whole value through the
 //! locator at fetch (spec #32 §8, §14).
 //!
@@ -315,7 +315,7 @@ pub fn io_error(e: io::Error, operation: &str) -> Error {
 }
 
 #[php_class]
-#[php(name = "Rajska\\Oracle\\Extension\\Lob")]
+#[php(name = "Rajska\\Oracle\\Database\\Extension\\Lob")]
 #[php(flags = ClassFlags::Final)]
 pub struct NativeLob {
     /// Emptied by `close()` and by the Connection's Release.

@@ -2,10 +2,10 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\Concerns;
+namespace Rajska\Oracle\Database\Binds\Concerns;
 
-use Rajska\Oracle\DataType\SparseVector;
-use Rajska\Oracle\DataType\VectorFormat;
+use Rajska\Oracle\Database\DataType\SparseVector;
+use Rajska\Oracle\Database\DataType\VectorFormat;
 use SensitiveParameter;
 
 /**

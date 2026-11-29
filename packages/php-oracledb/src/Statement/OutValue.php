@@ -2,12 +2,12 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Statement;
+namespace Rajska\Oracle\Database\Statement;
 
 use DateInterval;
 use DateTimeImmutable;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Lob\Lob;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Lob\Lob;
 
 /**
  * The value an OUT or IN OUT bind brought back. Its getters narrow and never

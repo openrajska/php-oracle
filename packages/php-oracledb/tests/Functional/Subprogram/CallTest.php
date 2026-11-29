@@ -2,29 +2,29 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Tests\Functional\Subprogram\CallTest;
+namespace Rajska\Oracle\Database\Tests\Functional\Subprogram\CallTest;
 
 use Closure;
 use DateInterval;
 use DateTimeImmutable;
 use Override;
-use Rajska\Oracle\Binds\In;
-use Rajska\Oracle\Binds\InOut;
-use Rajska\Oracle\Binds\Out;
-use Rajska\Oracle\Connection;
-use Rajska\Oracle\Contracts\Driver\Session;
-use Rajska\Oracle\DataType\SparseVector;
-use Rajska\Oracle\Exceptions\OracleException;
-use Rajska\Oracle\Exceptions\QueryException;
-use Rajska\Oracle\Exceptions\UsageException;
-use Rajska\Oracle\Statement\Execution;
-use Rajska\Oracle\Statement\KeyCase;
-use Rajska\Oracle\Statement\NumberMode;
-use Rajska\Oracle\Statement\Options;
-use Rajska\Oracle\Statement\TemporalMode;
-use Rajska\Oracle\Statement\ValueMapping;
-use Rajska\Oracle\Subprogram\PendingFunction;
-use Rajska\Oracle\Tests\Functional\TestCase;
+use Rajska\Oracle\Database\Binds\In;
+use Rajska\Oracle\Database\Binds\InOut;
+use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\DataType\SparseVector;
+use Rajska\Oracle\Database\Exceptions\OracleException;
+use Rajska\Oracle\Database\Exceptions\QueryException;
+use Rajska\Oracle\Database\Exceptions\UsageException;
+use Rajska\Oracle\Database\Statement\Execution;
+use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\NumberMode;
+use Rajska\Oracle\Database\Statement\Options;
+use Rajska\Oracle\Database\Statement\TemporalMode;
+use Rajska\Oracle\Database\Statement\ValueMapping;
+use Rajska\Oracle\Database\Subprogram\PendingFunction;
+use Rajska\Oracle\Database\Tests\Functional\TestCase;
 use RuntimeException;
 
 uses(TestCase::class);

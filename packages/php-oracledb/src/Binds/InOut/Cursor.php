@@ -2,11 +2,11 @@
 
 declare(strict_types = 1);
 
-namespace Rajska\Oracle\Binds\InOut;
+namespace Rajska\Oracle\Database\Binds\InOut;
 
-use Rajska\Oracle\Binds\ReturnsValue;
-use Rajska\Oracle\Binds\SendsValue;
-use Rajska\Oracle\Statement\Cursor as Rows;
+use Rajska\Oracle\Database\Binds\ReturnsValue;
+use Rajska\Oracle\Database\Binds\SendsValue;
+use Rajska\Oracle\Database\Statement\Cursor as Rows;
 use SensitiveParameter;
 
 /**
