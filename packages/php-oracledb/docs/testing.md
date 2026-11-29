@@ -121,16 +121,43 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.4"
-          tools: composer
+          tools: composer, pie
       - name: Install oracledb
         run: |
-          curl -fsSL -o pie.phar https://github.com/php/pie/releases/latest/download/pie.phar
-          sudo php pie.phar install openrajska/php-oracledb-ext
+          composer config --global --auth github-oauth.github.com "${{ github.token }}"
+          pie install --no-interaction --no-build-tools-check openrajska/php-oracledb-ext
           php --ri oracledb
       - run: composer install --no-interaction
       - run: php tests/install-schema.php
       - run: vendor/bin/phpunit
 ```
+
+## Installing the extension in CI
+
+`pie install` downloads a pre-built binary from the Extension's GitHub
+release. A CI job or a Docker build needs:
+
+- **PIE 1.4.0 or newer.** Older versions cannot install a package that
+  ships only binaries. setup-php's `tools: pie` gives the latest; in a
+  Dockerfile, copy it from PIE's image:
+  `COPY --from=ghcr.io/php/pie:1.6.1-bin /pie /usr/local/bin/pie`.
+- **A GitHub token.** PIE looks the binary up through the GitHub API, which
+  allows 60 unauthenticated requests an hour per IP address. Shared runners
+  use that up, and PIE then fails with HTTP 403. PIE reads Composer's
+  credentials, so set them first:
+  `composer config --global --auth github-oauth.github.com "$GITHUB_TOKEN"`.
+  In GitHub Actions, `${{ github.token }}` is enough.
+- **`--no-build-tools-check`.** PIE checks for compilers and build tools
+  before it installs anything, even for a package it will never compile, and
+  warns about each missing one. The flag skips the check. Add
+  `--no-interaction` too.
+- **`unzip`** (or PHP's `zip` extension), to open the downloaded zip. The
+  official Alpine images have it; the Debian ones need
+  `apt-get install -y unzip`.
+
+PIE never falls back to compiling. On Windows or macOS Intel the install
+fails, and on a glibc older than 2.36 the installed binary may not load (see
+the [supported platforms](../README.md#requirements)).
 
 ## Jobs without the extension
 
