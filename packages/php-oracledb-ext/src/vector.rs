@@ -61,7 +61,7 @@ pub fn value(vector: Vector) -> Result<Zval, Error> {
 fn from_driver(dimensions: i64, values: ZBox<ZendHashTable>) -> Result<Zval, Error> {
     let function = Function::try_from_method(SPARSE_VECTOR_CLASS, "fromDriver").ok_or_else(|| {
         Error::unsupported(format!(
-            "The class {SPARSE_VECTOR_CLASS} is missing: install openrajska/php-oracle to read sparse VECTORs."
+            "The class {SPARSE_VECTOR_CLASS} is missing: install openrajska/php-oracledb to read sparse VECTORs."
         ))
     })?;
     let values = array(values);

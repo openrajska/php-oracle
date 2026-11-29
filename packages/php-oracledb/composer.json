@@ -1,5 +1,5 @@
 {
-    "name": "openrajska/php-oracle",
+    "name": "openrajska/php-oracledb",
     "description": "A typed API for Oracle Database in PHP",
     "type": "library",
     "license": ["MIT", "Apache-2.0"],

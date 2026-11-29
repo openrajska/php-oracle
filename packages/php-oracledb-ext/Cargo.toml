@@ -4,7 +4,7 @@ name = "php-oracledb"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "The PHP extension that hosts the Rust thin Backend of openrajska/php-oracle"
+description = "The PHP extension that hosts the Rust thin Backend of openrajska/php-oracledb"
 repository = "https://github.com/openrajska/php-oracle"
 publish = false
 
