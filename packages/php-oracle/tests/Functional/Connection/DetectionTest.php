@@ -17,7 +17,7 @@ describe('a missing extension', function (): void {
             ->and($result['connects'])->each->toBe([
                 'connected' => false,
                 'class' => ConfigurationException::class,
-                'message' => 'The oracledb extension is not loaded. Install it with `pie install openrajska/php-oracle-ext`, '
+                'message' => 'The oracledb extension is not loaded. Install it with `pie install openrajska/php-oracledb-ext`, '
                     . 'then check it is enabled for this SAPI (`php --ri oracledb`; CLI and FPM read different php.ini files).',
             ]);
     });

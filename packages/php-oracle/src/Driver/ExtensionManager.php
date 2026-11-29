@@ -140,7 +140,7 @@ final class ExtensionManager implements Manager
     private function refusal(false | string $version): string
     {
         if ($version === false) {
-            return 'The oracledb extension is not loaded. Install it with `pie install openrajska/php-oracle-ext`, '
+            return 'The oracledb extension is not loaded. Install it with `pie install openrajska/php-oracledb-ext`, '
                 . 'then check it is enabled for this SAPI (`php --ri oracledb`; CLI and FPM read different php.ini files).';
         }
 
@@ -150,7 +150,7 @@ final class ExtensionManager implements Manager
         }
 
         return \sprintf(
-            'oracledb %s is loaded, but openrajska/php-oracle needs >= %s, < %s. Upgrade it with `pie install openrajska/php-oracle-ext:%s`.',
+            'oracledb %s is loaded, but openrajska/php-oracledb needs >= %s, < %s. Upgrade it with `pie install openrajska/php-oracledb-ext:%s`.',
             $version,
             self::MINIMUM,
             self::BREAKING,

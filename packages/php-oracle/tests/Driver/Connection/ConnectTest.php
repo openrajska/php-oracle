@@ -181,7 +181,7 @@ describe('extension versions', function (): void {
     it('says how to install the extension when it is missing', function (): void {
         $connect = fn (): Session => new ExtensionManager(false)->connect($this->config());
 
-        expect($connect)->toThrow(ConfigurationException::class, 'The oracledb extension is not loaded. Install it with `pie install openrajska/php-oracle-ext`, then check it is enabled for this SAPI');
+        expect($connect)->toThrow(ConfigurationException::class, 'The oracledb extension is not loaded. Install it with `pie install openrajska/php-oracledb-ext`, then check it is enabled for this SAPI');
     });
 
     it('refuses an extension outside the range naming both versions, the range and the upgrade command', function (string $version): void {
@@ -189,8 +189,8 @@ describe('extension versions', function (): void {
 
         expect($connect)->toThrow(function (ConfigurationException $exception) use ($version): void {
             expect($exception->getMessage())->toMatch(
-                '/^oracledb ' . preg_quote($version, '/') . ' is loaded, but openrajska\/php-oracle needs >= 0\.1\.0, < 0\.2\.0\. '
-                . 'Upgrade it with `pie install openrajska\/php-oracle-ext:\^0\.1`\.$/',
+                '/^oracledb ' . preg_quote($version, '/') . ' is loaded, but openrajska\/php-oracledb needs >= 0\.1\.0, < 0\.2\.0\. '
+                . 'Upgrade it with `pie install openrajska\/php-oracledb-ext:\^0\.1`\.$/',
             );
         });
     })->with('versionsOutsideTheRange');
