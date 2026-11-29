@@ -5,10 +5,10 @@
 # Prints one line per wrk run; run.sh keeps them in output/frankenphp-<tag>.txt.
 set -eu
 export WORKERS="${WORKERS:-8}" THREADS="$(( ${WORKERS:-8} + 2 ))"
-export PHP_INI_SCAN_DIR=/app/packages/php-oracle/bench/zts/conf.d
+export PHP_INI_SCAN_DIR=/app/packages/php-oracledb/bench/zts/conf.d
 DRIVERS="${DRIVERS:-oci8 core core-held}"
 DUR="${DUR:-10s}"
-frankenphp run --config /app/packages/php-oracle/bench/zts/Caddyfile >/tmp/frankenphp.log 2>&1 &
+frankenphp run --config /app/packages/php-oracledb/bench/zts/Caddyfile >/tmp/frankenphp.log 2>&1 &
 for _ in $(seq 1 100); do curl -fs 'http://127.0.0.1:8080/?d=oci8&w=scalar' >/dev/null 2>&1 && break; sleep 0.2; done
 for d in $DRIVERS; do printf '%s: ' "$d"; curl -fsS "http://127.0.0.1:8080/?d=$d&w=scalar"; echo ' up'; done
 echo "# FrankenPHP worker mode, $WORKERS worker threads; wrk $DUR per point after a 2 s warm-up"

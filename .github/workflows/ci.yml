@@ -79,9 +79,9 @@ jobs:
       ORACLE_TLS_CONNECT_STRING: tcps://localhost:2484/FREEPDB1
       ORACLE_MTLS_CONNECT_STRING: tcps://localhost:2485/FREEPDB1
       # The Extension under test: this checkout's, or the minimum's.
-      EXTENSION_DIR: ${{ github.workspace }}/${{ matrix.ref != '' && 'minimum/' || '' }}packages/php-oracle-ext
-      EXTENSION: ${{ github.workspace }}/${{ matrix.ref != '' && 'minimum/' || '' }}packages/php-oracle-ext/target/debug/libphp_oracledb.so
-      EXTENSION_CARGO_TOML: ${{ github.workspace }}/${{ matrix.ref != '' && 'minimum/' || '' }}packages/php-oracle-ext/Cargo.toml
+      EXTENSION_DIR: ${{ github.workspace }}/${{ matrix.ref != '' && 'minimum/' || '' }}packages/php-oracledb-ext
+      EXTENSION: ${{ github.workspace }}/${{ matrix.ref != '' && 'minimum/' || '' }}packages/php-oracledb-ext/target/debug/libphp_oracledb.so
+      EXTENSION_CARGO_TOML: ${{ github.workspace }}/${{ matrix.ref != '' && 'minimum/' || '' }}packages/php-oracledb-ext/Cargo.toml
     steps:
       - uses: actions/checkout@v5
 
@@ -113,7 +113,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: ${{ matrix.ref != '' && 'minimum/' || '' }}packages/php-oracle-ext
+          workspaces: ${{ matrix.ref != '' && 'minimum/' || '' }}packages/php-oracledb-ext
           key: ${{ matrix.ts }}${{ matrix.ref != '' && '-minimum' || '' }}
 
       - name: Build the Extension
@@ -163,17 +163,17 @@ jobs:
       # The minimum's own suite passed when it was released.
       - name: Extension suite
         if: matrix.ref == ''
-        working-directory: packages/php-oracle-ext
+        working-directory: packages/php-oracledb-ext
         run: |
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
       - name: Check Core's copy of the stub
-        run: diff packages/php-oracle-ext/oracledb.stub.php packages/php-oracle/stubs/oracledb.stub.php
+        run: diff packages/php-oracledb-ext/oracledb.stub.php packages/php-oracledb/stubs/oracledb.stub.php
 
       - name: Install Core's dependencies
-        working-directory: packages/php-oracle
+        working-directory: packages/php-oracledb
         # Composer runs without the Extension loaded (spec #32 §15).
         run: composer install --no-interaction --no-progress --ignore-platform-req=ext-oracledb
 
@@ -181,5 +181,5 @@ jobs:
         run: echo "extension=$EXTENSION" | sudo tee "$(php -r 'echo PHP_CONFIG_FILE_SCAN_DIR;')/oracledb.ini"
 
       - name: Core checks and suite
-        working-directory: packages/php-oracle
+        working-directory: packages/php-oracledb
         run: composer test

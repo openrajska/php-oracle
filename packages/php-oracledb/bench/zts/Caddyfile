@@ -8,10 +8,10 @@
 }
 
 :8080 {
-	root * /app/packages/php-oracle/bench/zts
+	root * /app/packages/php-oracledb/bench/zts
 	php_server {
 		worker {
-			file /app/packages/php-oracle/bench/zts/index.php
+			file /app/packages/php-oracledb/bench/zts/index.php
 			num {$WORKERS}
 		}
 	}

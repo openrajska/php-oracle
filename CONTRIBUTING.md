@@ -53,16 +53,16 @@ The header is the first line. It takes the form `<type>(<scope>)!: <description>
 Scopes follow the monorepo layout. When a new package or top-level area appears,
 add its scope here first.
 
-| Scope      | Area                                                                 |
-|------------|----------------------------------------------------------------------|
-| `core`     | `packages/php-oracle`: the `openrajska/php-oracle` contract and API  |
-| `ext`      | `packages/php-oracle-ext`: the Rust extension (`oracledb`)           |
-| `laravel`  | `packages/laravel-oracle`: the Laravel adapter                       |
-| `spike`    | `spikes/`: throwaway experiments                                     |
-| `fixtures` | `fixtures/`: TLS certificates and listeners for the tests            |
-| `ddev`     | `.ddev/`: the local development environment                          |
-| `docs`     | `docs/`: research, ADRs and guides                                   |
-| `ci`       | `.github/`: workflows and automation                                 |
+| Scope      | Area                                                                    |
+|------------|-------------------------------------------------------------------------|
+| `core`     | `packages/php-oracledb`: the `openrajska/php-oracledb` contract and API |
+| `ext`      | `packages/php-oracledb-ext`: the Rust extension (`oracledb`)            |
+| `laravel`  | `packages/laravel-oracledb`: the Laravel adapter                        |
+| `spike`    | `spikes/`: throwaway experiments                                        |
+| `fixtures` | `fixtures/`: TLS certificates and listeners for the tests               |
+| `ddev`     | `.ddev/`: the local development environment                             |
+| `docs`     | `docs/`: research, ADRs and guides                                      |
+| `ci`       | `.github/`: workflows and automation                                    |
 
 `ci` is both a type and a scope. Use the `ci` type for CI changes, and use the
 `ci` scope only with another type, for example `fix(ci): …` when a workflow
@@ -156,12 +156,12 @@ creates the tables, types and PL/SQL it uses through `schema()->run()`
 
 ```bash
 # The Extension's suite
-(cd packages/php-oracle-ext && ddev cargo test)
+(cd packages/php-oracledb-ext && ddev cargo test)
 
 # Core's suite, with the Extension built and loaded
-ddev exec -d /var/www/html/packages/php-oracle-ext cargo build \
-  && ddev exec -d /var/www/html/packages/php-oracle composer install --ignore-platform-req=ext-oracledb \
-  && ddev exec -d /var/www/html/packages/php-oracle vendor/bin/pest
+ddev exec -d /var/www/html/packages/php-oracledb-ext cargo build \
+  && ddev exec -d /var/www/html/packages/php-oracledb composer install --ignore-platform-req=ext-oracledb \
+  && ddev exec -d /var/www/html/packages/php-oracledb vendor/bin/pest
 ```
 
 Core's suite has two parts (`--testsuite <name>` runs one): `functional`
@@ -170,8 +170,8 @@ spec #32, `new ExtensionManager()->connect($config)`). Each file names its
 TestCase with `uses()`; `tests/Functional/TestCase.php` and
 `tests/Driver/TestCase.php` extend `tests/TestCase.php`.
 
-The Extension's stub, `packages/php-oracle-ext/oracledb.stub.php`, has a copy
-in `packages/php-oracle/stubs/` for PHPStan; change both together (CI fails
+The Extension's stub, `packages/php-oracledb-ext/oracledb.stub.php`, has a copy
+in `packages/php-oracledb/stubs/` for PHPStan; change both together (CI fails
 when they differ).
 
 Core's suite fails on any PHP warning, notice or deprecation and runs with

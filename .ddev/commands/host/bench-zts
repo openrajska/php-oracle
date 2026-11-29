@@ -4,4 +4,4 @@
 ## Usage: bench-zts [tag]
 ## Example: "ddev bench-zts" or "WORKERS=4 ROUNDS=3 ddev bench-zts zts-4"
 
-exec "$DDEV_APPROOT/packages/php-oracle/bench/zts/run.sh" "$@"
+exec "$DDEV_APPROOT/packages/php-oracledb/bench/zts/run.sh" "$@"

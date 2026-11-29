@@ -22,13 +22,13 @@ build on it.
 ├── fixtures/tls/
 ├── spikes/
 └── packages/
-    ├── php-oracle/                    ← Core
+    ├── php-oracledb/                  ← Core
     │   ├── GLOSSARY.md
     │   └── docs/adr/                  ← Core-only decisions
-    ├── php-oracle-ext/                ← Extension
+    ├── php-oracledb-ext/              ← Extension
     │   ├── GLOSSARY.md
     │   └── docs/adr/
-    └── laravel-oracle/                ← Laravel adapter
+    └── laravel-oracledb/              ← Laravel adapter
         ├── GLOSSARY.md
         └── docs/adr/
 ```

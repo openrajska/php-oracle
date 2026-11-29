@@ -3,7 +3,7 @@
 /**
  * Stub of the oracledb Extension's native surface (spec #32 §14), for
  * static analysis and IDEs. Core keeps an identical copy in
- * packages/php-oracle/stubs/ for PHPStan only.
+ * packages/php-oracledb/stubs/ for PHPStan only.
  *
  * Every class is final; none can be created with `new`, cloned or
  * serialized. Arrays of scalars cross the seam: enums as backing values,

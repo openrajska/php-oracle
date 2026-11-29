@@ -13,7 +13,7 @@ every v1 verb, and compares each ratio with the spike's.
 ddev bench           # release build, crosscheck, then the matrix (about 7 min)
 ddev bench rounds=3 only=call,fetch   # a subset; scale=0.2 cuts iterations
 ddev bench tag=run1 && ddev bench tag=run2   # two runs, then pool them:
-ddev exec -d /var/www/html/packages/php-oracle/bench \
+ddev exec -d /var/www/html/packages/php-oracledb/bench \
   php run.php from=run1,run2 tag=nts       # one summary of their 20 rounds
 ddev bench layers    # where Core's time goes (see below)
 ddev bench-zts       # FrankenPHP worker mode, PHP ZTS, in Docker (about 10 min)
@@ -32,7 +32,7 @@ ddev bench-zts       # FrankenPHP worker mode, PHP ZTS, in Docker (about 10 min)
   `oracle`) when it is missing.
 - From a worktree, run the scripts the commands run:
   `bash .ddev/commands/web/bench` inside the web container,
-  `packages/php-oracle/bench/zts/run.sh` on the host.
+  `packages/php-oracledb/bench/zts/run.sh` on the host.
 - Measure on an idle machine: client and database share it, so another
   build or test suite moves every number (see [Noise](#noise)).
 

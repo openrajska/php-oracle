@@ -6,7 +6,7 @@ is its own context with its own language. Core owns the shared domain language
 
 ## Contexts
 
-- [Core](./packages/php-oracle/GLOSSARY.md) (`openrajska/php-oracle`): the
+- [Core](./packages/php-oracledb/GLOSSARY.md) (`openrajska/php-oracle`): the
   typed API that users call and the Driver contract that Backends implement.
 - **Extension** (`openrajska/php-oracle-ext`): the native `oracledb` PHP
   extension that hosts the Rust thin Backend. No glossary yet.

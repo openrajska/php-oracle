@@ -2,7 +2,7 @@
 # The ZTS side of the benchmark, from the host: builds the image if needed,
 # builds the Extension for ZTS (release), checks both drivers return the
 # same values, then runs FrankenPHP in worker mode under wrk (load.sh).
-#   packages/php-oracle/bench/zts/run.sh [tag]      (ddev bench-zts [tag])
+#   packages/php-oracledb/bench/zts/run.sh [tag]      (ddev bench-zts [tag])
 # Needs the ddev project running (Oracle on the ddev network); schema.php
 # creates the objects the cases read.
 # Environment for load.sh: WORKERS, ROUNDS, DUR, CONC, WORKLOADS, DRIVERS.
@@ -24,8 +24,8 @@ in_image() {
     -e WORKERS -e ROUNDS -e DUR -e CONC -e WORKLOADS -e DRIVERS \
     "$image" sh -c "$1"
 }
-in_image 'cd /app/packages/php-oracle-ext && cargo build --release --locked --target-dir /var/cache/cargo-target/core-bench'
-in_image 'cd /app/packages/php-oracle/bench && PHP_INI_SCAN_DIR= php -c php.ini -d extension=/var/cache/cargo-target/core-bench/release/libphp_oracledb.so schema.php'
-in_image 'cd /app/packages/php-oracle/bench && PHP_INI_SCAN_DIR= php -c php.ini -d extension=oci8.so -d extension=/var/cache/cargo-target/core-bench/release/libphp_oracledb.so crosscheck.php >/dev/null && echo "crosscheck ok"'
+in_image 'cd /app/packages/php-oracledb-ext && cargo build --release --locked --target-dir /var/cache/cargo-target/core-bench'
+in_image 'cd /app/packages/php-oracledb/bench && PHP_INI_SCAN_DIR= php -c php.ini -d extension=/var/cache/cargo-target/core-bench/release/libphp_oracledb.so schema.php'
+in_image 'cd /app/packages/php-oracledb/bench && PHP_INI_SCAN_DIR= php -c php.ini -d extension=oci8.so -d extension=/var/cache/cargo-target/core-bench/release/libphp_oracledb.so crosscheck.php >/dev/null && echo "crosscheck ok"'
 mkdir -p "$here/../output"
-in_image 'sh /app/packages/php-oracle/bench/zts/load.sh' | tee "$here/../output/frankenphp-$tag.txt"
+in_image 'sh /app/packages/php-oracledb/bench/zts/load.sh' | tee "$here/../output/frankenphp-$tag.txt"

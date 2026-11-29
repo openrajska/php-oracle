@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints the test matrix of ci.yml as `matrix=<json>` for $GITHUB_OUTPUT:
 # Core's suite runs against the latest Extension (this checkout's
-# packages/php-oracle-ext, NTS and ZTS) and against the declared minimum
+# packages/php-oracledb-ext, NTS and ZTS) and against the declared minimum
 # (spec #32 §15), which keeps that minimum honest.
 #
 # The minimum is Core's `ext-oracledb` constraint (`^0.1` → 0.1.0), built
@@ -15,13 +15,13 @@
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
-constraint=$(jq -r '.require["ext-oracledb"] // empty' "$root/packages/php-oracle/composer.json")
+constraint=$(jq -r '.require["ext-oracledb"] // empty' "$root/packages/php-oracledb/composer.json")
 if [[ ! $constraint =~ ^\^([0-9]+)\.([0-9]+)(\.([0-9]+))?$ ]]; then
   echo "::error::Core's ext-oracledb constraint must be ^X.Y or ^X.Y.Z, got '$constraint'" >&2
   exit 1
 fi
 minimum="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[4]:-0}"
-latest=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/packages/php-oracle-ext/Cargo.toml" | head -n 1)
+latest=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/packages/php-oracledb-ext/Cargo.toml" | head -n 1)
 tag="php-oracle-ext-v$minimum"
 
 legs='[{"ts":"nts","extension":"latest","ref":""},{"ts":"zts","extension":"latest","ref":""}]'
