@@ -146,8 +146,10 @@ server ignores the request (`DBMS_SESSION.SLEEP` does), the Session is lost:
 the Connection becomes Broken and its next call throws
 `ConnectionLostException`.
 
-An unreachable host fails with `ConnectionException` (code 12170) after
-`connectTimeout`, plus about one second the client waits before giving up.
+An unreachable host, or a server that accepts the connection and never
+answers, fails with `ConnectionException` (code 12170) after `connectTimeout`,
+plus about one second the client waits before giving up. The limit applies to
+each wait for the server during the logon, not to the logon as a whole.
 
 ## Statement cache
 

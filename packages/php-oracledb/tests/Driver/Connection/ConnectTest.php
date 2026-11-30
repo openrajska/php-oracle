@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Tests\Driver\Connection\ConnectTest;
 
+use Closure;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use Rajska\Oracle\Database\ConnectionConfig;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
@@ -95,6 +96,21 @@ dataset('pooledAndStandalone', function () {
 });
 
 /**
+ * Each closure gives the DSN of a server a connect can only time out on,
+ * and what must stay open while the connect runs.
+ *
+ * @return iterable<string, array{Closure(): array{dsn: string, listener?: resource}}>
+ */
+dataset('servers that never answer', function () {
+    yield 'an unroutable host' => [static fn (): array => ['dsn' => NOWHERE]];
+    yield 'a listener that accepts the connection and never answers' => [static function (): array {
+        $listener = stream_socket_server('tcp://127.0.0.1:0') ?: throw new RuntimeException('No local listener.');
+
+        return ['dsn' => stream_socket_get_name($listener, false) . '/FREEPDB1', 'listener' => $listener];
+    }];
+});
+
+/**
  * mTLS, with the client's certificate and key in ewallet.pem (and the
  * private CA).
  *
@@ -170,17 +186,19 @@ describe('connect strings', function (): void {
         'TNS alias from $TNS_ADMIN' => ['TNS_ADMIN'],
     ]);
 
-    it('gives up on an unroutable host within the connect timeout', function (bool $standalone): void {
+    it('gives up within the connect timeout on a server that never answers', function (Closure $server, bool $standalone): void {
+        /** @var array{dsn: string, listener?: resource} $server */
+        $server = $server();
         $started = microtime(true);
 
-        $connect = fn (): Session => $this->connect(dsn: NOWHERE, connectTimeout: 1.5, standalone: $standalone);
+        $connect = fn (): Session => $this->connect(dsn: $server['dsn'], connectTimeout: 1.5, standalone: $standalone);
 
         expect($connect)->toThrow(function (ConnectionException $exception) use ($started): void {
             expect($exception->getCode())->toBe(12170)
                 ->and($exception->getMessage())->toContain('connectTimeout of 1500 ms')
                 ->and(microtime(true) - $started)->toBeGreaterThanOrEqual(1.4)->toBeLessThan(4.0);
         });
-    })->with('pooledAndStandalone');
+    })->with('servers that never answer')->with('pooledAndStandalone');
 });
 
 describe('extension versions', function (): void {
