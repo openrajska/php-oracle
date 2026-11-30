@@ -250,10 +250,13 @@ Packagist and PIE read:
 | Core | `openrajska/php-oracledb` | `php-oracledb-v<version>` | Release Core (`release-core.yml`) |
 
 `split.yml` cuts each package folder with `git subtree split` and pushes it
-to the split repository's `main` on every push to `main`. The split
-repositories' history starts at the move to the `oracledb` names; the
+to the split repository's `main` on every push to `main`. It can also be run
+by hand (`gh workflow run split.yml`), and each release calls it to get the
+split commit of its tag. Splits never cancel one another: they queue. The
+split repositories' history starts at the move to the `oracledb` names; the
 monorepo keeps the rest. Their issues and pull requests are turned off, and
-nothing in them is edited by hand.
+nothing in them is edited by hand. A package folder must not contain a
+`.github` folder: the split refuses to ship one.
 
 ### Order
 
