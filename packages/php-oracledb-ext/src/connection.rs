@@ -11,7 +11,7 @@ use ext_php_rs::exception::PhpResult;
 use ext_php_rs::flags::ClassFlags;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::{ZendClassObject, ZendHashTable};
-use oracledb::DbObjectType;
+use oracledb::{DbObjectType, ExecResult};
 
 use crate::array_dml;
 use crate::bind::{Binds, Matched, put};
@@ -431,6 +431,19 @@ impl NativeConnection {
     }
 }
 
+/// Rolls back the work of a call under Autocommit whose commit was put off,
+/// then gives back `e`. A Session already lost has nothing to undo.
+fn undo(session: &oracledb::Connection, e: Error) -> Error {
+    if e.is_connection_lost() {
+        return e;
+    }
+    match session.rollback() {
+        Ok(()) => e,
+        // The work may still be there: that failure is the one to report.
+        Err(failure) => failure.into(),
+    }
+}
+
 impl NativeConnection {
     fn run_statement(
         &self,
@@ -447,9 +460,10 @@ impl NativeConnection {
             let mut implicit = Vec::new();
             // `prefetch: false` builds a query whose execute fetches no row,
             // outside the Statement cache.
-            let build = |session: &oracledb::Connection, prefetch: bool| {
-                let builder = options
-                    .commit(session.statement(sql)?)
+            let build = |session: &oracledb::Connection, prefetch: bool, commit: bool| {
+                let builder = session.statement(sql)?;
+                let builder = if commit { options.commit(builder) } else { builder };
+                let builder = builder
                     .fetch_array_size(options.fetch_size)
                     // One row more than a batch: the server reports the end
                     // of the rows only when asked for more than there are,
@@ -474,19 +488,19 @@ impl NativeConnection {
                 };
                 Ok::<_, Error>(builder.build()?)
             };
-            let prepare = |session: &oracledb::Connection| {
+            let prepare = |session: &oracledb::Connection, commit: bool| {
                 #[cfg(debug_assertions)]
                 if sql.starts_with(PANIC_HOOK) {
                     panic!("injected through the test hook");
                 }
-                build(session, true)
+                build(session, true, commit)
             };
-            let mut execute = |session: &oracledb::Connection,
-                               mut statement: oracledb::Statement,
-                               binds: &mut Binds,
-                               matched: Matched| {
-                let (is_plsql, is_dml) = (statement.is_plsql(), statement.is_dml());
-                let (query, mut result) = {
+            let execute = |session: &oracledb::Connection,
+                           mut statement: oracledb::Statement,
+                           binds: &Binds,
+                           matched: Matched| {
+                let is_plsql = statement.is_plsql();
+                let (query, result) = {
                     // A block names each placeholder once: its values go in
                     // their order, with none of the crate's name matching.
                     let positional = if is_plsql {
@@ -518,7 +532,7 @@ impl NativeConnection {
                                     oracledb::ErrorKind::UnsupportedDbType(_)
                                 ) =>
                             {
-                                build(session, false)?.query_named(&params)?
+                                build(session, false, true)?.query_named(&params)?
                             }
                             cursor => cursor?,
                         };
@@ -536,6 +550,15 @@ impl NativeConnection {
                     _ => None,
                 }
                 .map(str::to_owned);
+                Ok::<_, Error>((query, result, warning))
+            };
+            // What the execute gave back, read for PHP: it can still fail
+            // after the execute's Round trip.
+            let mut read = |binds: &mut Binds,
+                            query: Option<oracledb::Cursor>,
+                            mut result: Option<ExecResult>,
+                            is_plsql: bool,
+                            is_dml: bool| {
                 // What the execute gave back may point at the temporary LOBs
                 // its binds were written into (an OUT parameter set to the
                 // IN one, a `select :c`): everything born of it keeps them.
@@ -579,23 +602,54 @@ impl NativeConnection {
                         )?);
                     }
                 }
-                Ok((row_count, cursor, warning, out_values))
+                Ok::<_, Error>((row_count, cursor, out_values))
             };
             let (row_count, cursor, warning, out_values) =
                 self.state.timed(options.timeout, || {
                     // Building parses the SQL on the client: no Round trip.
-                    let statement = self.state.with(prepare)?;
+                    let mut statement = self.state.with(|session| prepare(session, true))?;
                     if query_only && !statement.is_query() {
                         return Err(Error::usage(
                             "select() runs a query, and this statement is not one; run it with run().",
                         ));
                     }
+                    let (is_plsql, is_dml) = (statement.is_plsql(), statement.is_dml());
+                    // A block (its Implicit results) and OUT values are read
+                    // after the execute, and reading them can fail: under
+                    // Autocommit such a statement runs without the commit,
+                    // which follows once they were read (one Round trip
+                    // more), so a failed call never commits.
+                    let commit_after =
+                        options.autocommit && !statement.is_query() && (is_plsql || binds.has_out());
+                    if commit_after {
+                        drop(statement);
+                        statement = self.state.with(|session| prepare(session, false))?;
+                    }
                     // Every check that needs no Round trip, before the LOB
                     // writes, which do.
                     let matched = binds.matched(statement.bind_names())?;
                     binds.write_lobs(&self.state)?;
-                    self.state
-                        .with(|session| execute(session, statement, &mut binds, matched))
+                    self.state.with(|session| {
+                        let outcome = execute(session, statement, &binds, matched).and_then(
+                            |(query, result, warning)| {
+                                let (row_count, cursor, out_values) =
+                                    read(&mut binds, query, result, is_plsql, is_dml)?;
+                                Ok((row_count, cursor, warning, out_values))
+                            },
+                        );
+                        if !commit_after {
+                            return outcome;
+                        }
+                        // The crate may fail decoding a response whose
+                        // statement ran (an OSON id it cannot read): from
+                        // the execute on, a failure rolls back.
+                        outcome
+                            .and_then(|values| {
+                                session.commit()?;
+                                Ok(values)
+                            })
+                            .map_err(|e| undo(session, e))
+                    })
                 })?;
 
             let mut result = ZendHashTable::with_capacity(5);

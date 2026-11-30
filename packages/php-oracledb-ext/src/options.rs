@@ -71,7 +71,8 @@ pub enum KeyCase {
 /// and Lobs born of it keep alive with them.
 #[derive(Clone)]
 pub struct Options {
-    /// Commit with the execute: Core sets it outside an Explicit transaction.
+    /// Commit each successful call: Core sets it outside an Explicit
+    /// transaction.
     pub autocommit: bool,
     /// The Call timeout for every Round trip of the execute and of the
     /// Cursors born of it; `None` is no limit.
@@ -143,8 +144,7 @@ impl Options {
     }
 
     /// Under Autocommit, the statement commits in the execute's own Round
-    /// trip (C21), and a failed execute commits nothing. Every statement an
-    /// execute or an executeMany builds goes through it.
+    /// trip (C21), and a failed execute commits nothing.
     pub fn commit<'sql>(&self, builder: StatementBuilder<'sql>) -> StatementBuilder<'sql> {
         if self.autocommit {
             builder.autocommit()

@@ -105,7 +105,7 @@ _Avoid_: logging, telemetry
 
 **Autocommit**:
 The mode a Connection is in outside an Explicit transaction: every successful
-Execution is committed as part of itself.
+Execution is committed as part of its call, and a failed one commits nothing.
 _Avoid_: auto-commit mode (for the Oracle default of an implicit open
 transaction), commit on success
 

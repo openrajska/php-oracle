@@ -733,7 +733,7 @@ describe('type names', function (): void {
         $echo = fn (Session $connection, string $name): mixed => $connection->execute(
             ECHO_BLOCK,
             ['i' => new In\Collection($name, [[1], []]), 'o' => new Out\Collection($name)],
-            $this->options(),
+            $this->options(autocommit: false),
         )->outValues()['o'];
 
         $first = roundTrips($sid, static fn (): mixed => $echo($connection, 'obj_number_matrix'));

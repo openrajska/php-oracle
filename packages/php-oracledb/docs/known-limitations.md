@@ -55,6 +55,11 @@ server error, unless this page says otherwise.
 - Two columns with the same name in an Implicit result, under
   `RowShape::Assoc`, make the whole Execution throw.
 - A cursor cannot be passed back as IN.
+- Under Autocommit, a PL/SQL block (every `procedure()` and `function()`)
+  and a statement with OUT binds cost one more Round trip than DML without
+  them: they run without the commit, which is sent once what they gave back
+  was read, so a failed call never commits. A failed one costs one more
+  Round trip too, the rollback.
 - Under Autocommit, `SELECT … FOR UPDATE` commits as it runs and loses its
   locks at once; a later fetch from it fails with ORA-01002. Lock rows inside
   a transaction.

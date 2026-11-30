@@ -245,7 +245,9 @@ are one Round trip or one logon each on both sides: the server's time
 dominates. Since the review fixes, `runMany()` of a PL/SQL block under
 Autocommit commits in a Round trip of its own, once the block succeeded:
 one more than before. The benchmark's `runMany()` is an INSERT, whose
-Round trips did not change.
+Round trips did not change. Likewise, since #104 a Call under Autocommit
+commits in a Round trip of its own, once its values were read: two Round
+trips against oci8's one, so the Call figures above predate it.
 
 ## Noise
 
