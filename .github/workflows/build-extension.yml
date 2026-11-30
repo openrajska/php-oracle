@@ -20,6 +20,10 @@ on:
         description: The version to build, e.g. 0.1.0; it must be the crate's
         required: true
         type: string
+      ref:
+        description: The commit to build, such as the release's tag (default the caller's)
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -56,6 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Build in php:8.4-${{ matrix.variant }}-${{ matrix.distro }}
@@ -94,6 +99,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Set up PHP 8.4 ${{ matrix.ts }}
