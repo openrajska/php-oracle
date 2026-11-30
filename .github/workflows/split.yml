@@ -35,6 +35,7 @@ permissions:
 jobs:
   split:
     name: Split ${{ matrix.package }}
+    if: github.repository == 'openrajska/php-oracle'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:

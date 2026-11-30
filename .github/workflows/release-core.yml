@@ -26,6 +26,7 @@ concurrency:
 jobs:
   check:
     name: Check the version
+    if: github.repository == 'openrajska/php-oracle'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -53,7 +54,7 @@ jobs:
 
   split:
     name: Split
-    if: needs.check.outputs.published == 'false'
+    if: github.repository == 'openrajska/php-oracle' && needs.check.outputs.published == 'false'
     needs: check
     uses: ./.github/workflows/split.yml
     with:
@@ -64,6 +65,7 @@ jobs:
 
   publish:
     name: Publish
+    if: github.repository == 'openrajska/php-oracle'
     needs: [check, split]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -84,6 +86,7 @@ jobs:
 
   smoke:
     name: Smoke test
+    if: github.repository == 'openrajska/php-oracle'
     needs: [check, publish]
     uses: ./.github/workflows/smoke.yml
     with:
