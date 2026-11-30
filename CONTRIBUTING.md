@@ -282,29 +282,37 @@ Extension waits for that Extension's release (see
    git push origin php-oracledb-ext-v0.1.0
    ```
 
-The Extension's release builds every binary first, so a failed build
-publishes nothing. Then it creates a draft release `v<version>` in the split
-repository, targeting the split commit, uploads the binaries, sets the notes
-from the changelog and publishes it. The `v<version>` tag is created only at
-that moment. The musl arm64 build may fail without blocking the release; its
-binary is then left out. Core's release creates the `v<version>` release, with
-no binaries, on its split repository.
+A release first checks that its tag is on `main`, that the changelog has
+the version's section and, for the Extension, that the crate has that
+version. The Extension's release then builds every binary, so a failed
+build publishes nothing. Then it creates a draft release `v<version>` in
+the split repository, targeting the split commit, with the changelog section
+as its notes, uploads the binaries and publishes it. The `v<version>` tag is
+created only at that moment, so a failure before it leaves at most a draft.
+The musl arm64 build may fail without blocking the release; its binary is
+then left out. Core's release does the same, with no binaries, on its split
+repository.
 
 Extension releases are immutable: once published, a binary can never be
 replaced, and the fix for a wrong one is a new patch version.
 
 ### Re-running a failed release
 
-If the Extension's release fails before it publishes, run Release Extension
-by hand with the same version:
+If a release fails before it publishes, run its workflow by hand with the
+same version:
 
 ```bash
 gh workflow run release-extension.yml -f version=0.1.0
+gh workflow run release-core.yml -f version=0.1.0
 ```
 
-It builds again from the tag, reuses the draft and replaces its binaries. A
-published release cannot be re-run. For Core, re-run the failed jobs of its
-run.
+The run uses the workflow from `main`, so a fix to the workflow is picked
+up, but it releases the tag: it checks the tag again, builds the binaries
+from it, reuses the draft, replaces its binaries and removes those it no
+longer builds. The changelog section and the crate's version are read at
+the tag; to fix them, fix `main`, move the tag to that commit and push it
+again (`git push -f origin <tag>`), which starts the release again. A
+published release is never re-run.
 
 ### The smoke test
 
