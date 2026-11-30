@@ -79,10 +79,10 @@ Two columns with the same name under `RowShape::Assoc` throw
 `UsageException` when the Cursor opens, never overwrite each other: alias
 them, or use `RowShape::List`.
 
-`Options` also takes `fetchSize`, `timeout` and `values`. Every Cursor
-born of an Execution (its rows, REF CURSORs, nested Cursors, Implicit
-results) inherits that Execution's options, and they cannot change
-afterwards.
+`Options` also takes `fetchSize` (1 to 100 000), `timeout` and `values`;
+an invalid value throws `UsageException`. Every Cursor born of an Execution
+(its rows, REF CURSORs, nested Cursors, Implicit results) inherits that
+Execution's options, and they cannot change afterwards.
 
 ## Calls
 

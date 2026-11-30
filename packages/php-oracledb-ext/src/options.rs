@@ -22,6 +22,10 @@ const OPTION_KEYS: &[&str] = &[
     "keyCase",
 ];
 
+/// The largest `fetchSize`: a batch is held whole in memory, outside PHP's
+/// `memory_limit`.
+const MAX_FETCH_SIZE: u32 = 100_000;
+
 /// How a non-integral NUMBER reaches PHP.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum NumberMode {
@@ -111,8 +115,12 @@ impl Options {
         let fetch_size = fields.int("fetchSize")?;
         let fetch_size = u32::try_from(fetch_size)
             .ok()
-            .filter(|n| *n >= 1)
-            .ok_or_else(|| Error::usage("'fetchSize' in $options must be at least 1."))?;
+            .filter(|n| (1..=MAX_FETCH_SIZE).contains(n))
+            .ok_or_else(|| {
+                Error::usage(format!(
+                    "'fetchSize' in $options must be between 1 and {MAX_FETCH_SIZE}."
+                ))
+            })?;
         Ok(Self {
             autocommit,
             timeout,

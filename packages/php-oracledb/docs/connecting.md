@@ -15,9 +15,10 @@ $connection = Oracle::connect(new ConnectionConfig(
 ```
 
 `ConnectionConfig` validates in pure PHP, without the extension: a `fetchSize`
-below 1 or a timeout that is not a positive number throws
-`ConfigurationException`. `password` and `walletPassword` never show in
-`var_dump()`, `print_r()`, messages or stack traces.
+outside 1 to 100 000 (`Options::MAX_FETCH_SIZE`) or a timeout that is not a
+positive number throws `ConfigurationException`. `password` and
+`walletPassword` never show in `var_dump()`, `print_r()`, messages or stack
+traces.
 
 ## The `dsn`
 

@@ -13,10 +13,15 @@ use Rajska\Oracle\Database\Exceptions\UsageException;
 final readonly class Options
 {
     /**
-     * @param ?int $fetchSize rows per Round trip, >= 1
+     * The largest `fetchSize`: a whole batch of rows is held in memory.
+     */
+    public const int MAX_FETCH_SIZE = 100_000;
+
+    /**
+     * @param ?int $fetchSize rows per Round trip, 1 to MAX_FETCH_SIZE
      * @param float|int|null $timeout seconds per Round trip, > 0
      *
-     * @throws UsageException for a fetchSize below 1 or a timeout that is not a positive number of seconds
+     * @throws UsageException for a fetchSize outside 1 to MAX_FETCH_SIZE or a timeout that is not a positive number of seconds
      */
     public function __construct(
         public int | null $fetchSize = null,
@@ -25,8 +30,8 @@ final readonly class Options
         public RowShape | null $rowShape = null,
         public KeyCase | null $keyCase = null,
     ) {
-        if ($fetchSize !== null && $fetchSize < 1) {
-            throw new UsageException("Options: fetchSize must be at least 1, got $fetchSize.");
+        if ($fetchSize !== null && ($fetchSize < 1 || $fetchSize > self::MAX_FETCH_SIZE)) {
+            throw new UsageException('Options: fetchSize must be between 1 and ' . self::MAX_FETCH_SIZE . ", got $fetchSize.");
         }
 
         if ($timeout !== null && (! ($timeout > 0) || ! is_finite($timeout))) {

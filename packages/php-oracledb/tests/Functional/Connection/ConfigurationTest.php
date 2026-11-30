@@ -18,6 +18,7 @@ uses(TestCase::class);
 dataset('invalidOptions', function () {
     yield 'fetchSize 0' => ['fetchSize', 0];
     yield 'fetchSize -1' => ['fetchSize', -1];
+    yield 'fetchSize 100001' => ['fetchSize', 100_001];
     yield 'timeout 0' => ['timeout', 0];
     yield 'timeout -0.5' => ['timeout', -0.5];
     yield 'timeout NAN' => ['timeout', NAN];
@@ -30,6 +31,7 @@ dataset('invalidOptions', function () {
 dataset('invalidConfigs', function () {
     yield 'fetchSize 0' => ['fetchSize', 0];
     yield 'fetchSize -1' => ['fetchSize', -1];
+    yield 'fetchSize 100001' => ['fetchSize', 100_001];
     yield 'callTimeout 0' => ['callTimeout', 0];
     yield 'callTimeout INF' => ['callTimeout', INF];
     yield 'connectTimeout 0' => ['connectTimeout', 0];
@@ -63,6 +65,14 @@ describe('validation', function (): void {
 
         expect([$config->connectTimeout, $config->maxConnections, $config->acquireTimeout, $config->statementCacheSize, $config->callTimeout, $config->fetchSize])->toBe([0.5, 1, 2, 0, 1.5, 1])
             ->and([$options->fetchSize, $options->timeout])->toBe([1, 0.25]);
+    });
+
+    it('accepts the largest fetch size', function (): void {
+        $config = new ConnectionConfig('localhost/FREEPDB1', 'u', 'p', fetchSize: 100_000);
+
+        $options = new Options(fetchSize: 100_000);
+
+        expect([$config->fetchSize, $options->fetchSize])->toBe([100_000, 100_000]);
     });
 
     it('validates a connection config without the extension', function (): void {

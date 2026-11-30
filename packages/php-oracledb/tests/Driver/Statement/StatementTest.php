@@ -62,6 +62,15 @@ dataset('statements that are not queries', function () {
 });
 
 /**
+ * @return iterable<string, array{int}>
+ */
+dataset('fetch sizes out of range', function () {
+    yield 'zero' => [0];
+    yield 'one above the largest' => [100_001];
+    yield 'above the largest 32-bit count' => [5_000_000_000];
+});
+
+/**
  * @return iterable<string, array{RowShape, KeyCase, list<array<int|string, int>>}>
  */
 dataset('rowShapes', function () {
@@ -149,6 +158,15 @@ describe('running statements', function (): void {
         expect($query)->toThrow(UsageException::class, 'select() runs a query, and this statement is not one; run it with run().')
             ->and(otherSession()->select('select count(*) from statement_rows')->value())->toBe(0);
     })->with('statements that are not queries');
+
+    it('refuses a fetch size out of range without running the statement', function (int $fetchSize): void {
+        $connection = $this->connect();
+
+        $execute = fn () => $connection->execute('insert into statement_rows (id) values (1)', [], $this->options(fetchSize: $fetchSize));
+
+        expect($execute)->toThrow(UsageException::class, "'fetchSize' in \$options must be between 1 and 100000.")
+            ->and(otherSession()->select('select count(*) from statement_rows')->value())->toBe(0);
+    })->with('fetch sizes out of range');
 });
 
 describe('rows', function (): void {
