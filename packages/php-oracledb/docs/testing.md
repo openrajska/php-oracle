@@ -123,9 +123,10 @@ jobs:
           php-version: "8.4"
           tools: composer, pie
       - name: Install oracledb
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
         run: |
-          composer config --global --auth github-oauth.github.com "${{ github.token }}"
-          pie install --no-interaction --no-build-tools-check openrajska/php-oracledb-ext
+          sudo --preserve-env=COMPOSER_AUTH pie install --no-interaction --no-build-tools-check openrajska/php-oracledb-ext
           php --ri oracledb
       - run: composer install --no-interaction
       - run: php tests/install-schema.php
@@ -144,9 +145,16 @@ release. A CI job or a Docker build needs:
 - **A GitHub token.** PIE looks the binary up through the GitHub API, which
   allows 60 unauthenticated requests an hour per IP address. Shared runners
   use that up, and PIE then fails with HTTP 403. PIE reads Composer's
-  credentials, so set them first:
-  `composer config --global --auth github-oauth.github.com "$GITHUB_TOKEN"`.
-  In GitHub Actions, `${{ github.token }}` is enough.
+  credentials, so pass the token in `COMPOSER_AUTH`:
+  `{"github-oauth":{"github.com":"<token>"}}`. In GitHub Actions,
+  `${{ github.token }}` is enough.
+- **Root, or `sudo`.** PIE copies the binary into PHP's extension directory.
+  A Docker build runs as root; a GitHub runner does not, and its extension
+  directory belongs to root. PIE then wants `sudo`, but refuses to use it
+  without a terminal to ask for a password, so run PIE itself under `sudo`.
+  `sudo` drops the environment and changes the home directory, so keep the
+  token with `--preserve-env=COMPOSER_AUTH`: one stored with
+  `composer config --global` is not seen.
 - **`--no-build-tools-check`.** PIE checks for compilers and build tools
   before it installs anything, even for a package it will never compile, and
   warns about each missing one. The flag skips the check. Add
