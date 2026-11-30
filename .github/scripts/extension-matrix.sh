@@ -15,12 +15,7 @@
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
-constraint=$(jq -r '.require["ext-oracledb"] // empty' "$root/packages/php-oracledb/composer.json")
-if [[ ! $constraint =~ ^\^([0-9]+)\.([0-9]+)(\.([0-9]+))?$ ]]; then
-  echo "::error::Core's ext-oracledb constraint must be ^X.Y or ^X.Y.Z, got '$constraint'" >&2
-  exit 1
-fi
-minimum="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[4]:-0}"
+minimum=$("$root/.github/scripts/extension-minimum.sh")
 latest=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/packages/php-oracledb-ext/Cargo.toml" | head -n 1)
 tag="php-oracledb-ext-v$minimum"
 
