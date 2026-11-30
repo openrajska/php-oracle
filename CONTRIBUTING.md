@@ -255,8 +255,9 @@ by hand (`gh workflow run split.yml`), and each release calls it to get the
 split commit of its tag. Splits never cancel one another: they queue. The
 split repositories' history starts at the move to the `oracledb` names; the
 monorepo keeps the rest. Their issues and pull requests are turned off, and
-nothing in them is edited by hand. A package folder must not contain a
-`.github` folder: the split refuses to ship one.
+nothing in them is edited by hand: the split never forces a push, so a
+commit made there by hand stops it. The split and the releases run only in
+`openrajska/php-oracle`, not in forks.
 
 ### Order
 
@@ -291,7 +292,7 @@ as its notes, uploads the binaries and publishes it. The `v<version>` tag is
 created only at that moment, so a failure before it leaves at most a draft.
 The musl arm64 build may fail without blocking the release; its binary is
 then left out. Core's release does the same, with no binaries, on its split
-repository.
+repository. Each release ends with [the smoke test](#the-smoke-test).
 
 Extension releases are immutable: once published, a binary can never be
 replaced, and the fix for a wrong one is a new patch version.
@@ -307,25 +308,32 @@ gh workflow run release-core.yml -f version=0.1.0
 ```
 
 The run takes the workflows from `main`, and with them `release-check.sh`,
-`release.sh` and `split.sh`, so a fix to those is picked up. It still
+`release-published.sh`, `release.sh` and `split.sh`, so a fix to those is
+picked up. It still
 releases the tag: it checks the tag again, builds the binaries from the
 tag's checkout (with that checkout's `build-extension.sh` and
-`install-extension-build-tools.sh`), reuses the draft, replaces its
-binaries and removes those it no longer builds. The changelog section, the
-crate's version and those two build scripts are read at the tag; to fix
-them, fix `main`, move the tag to that commit and push it again
-(`git push -f origin <tag>`), which starts the release again. A published
-release is never re-run.
+`install-extension-build-tools.sh`), reuses the draft and replaces the
+binaries it uploads again. The changelog section, the crate's version and
+those two build scripts are read at the tag; to fix them, fix `main`, move
+the tag to that commit and push it again (`git push -f origin <tag>`), which
+starts the release again.
+
+A published release is never changed. A run for a version the split
+repository has already published says so after the check, skips everything
+else, the smoke test included, and succeeds. To test a published release
+again, run the smoke test by hand.
 
 ### The smoke test
 
-`smoke.yml` runs after each release. In clean containers it installs the
-Extension with PIE and Core with Composer, both from Packagist, and runs a
-query (on macOS it only installs and loads the Extension). Each run after a
-release tests it against the latest published version of the other
-package. A target whose binary the release left out (musl arm64, see
-above) is skipped with a warning. Announce a release only after it passes.
-A failure after publication is fixed by a new patch release.
+Each release workflow ends by calling `smoke.yml` with the version it
+published. In clean containers it installs the Extension with PIE and Core
+with Composer, both from Packagist, and runs a query (on macOS it only
+installs and loads the Extension). It first waits for the new version to
+reach Packagist, then tests it against the latest published version of the
+other package; while the other package has none, it skips. A target whose
+binary the release left out (musl arm64, see above) is skipped with a
+warning. Announce a release only after it passes. A failure after
+publication is fixed by a new patch release.
 
 To run it by hand, give the versions to test as `extension-version` and
 `core-version`; each defaults to the latest version on Packagist:
