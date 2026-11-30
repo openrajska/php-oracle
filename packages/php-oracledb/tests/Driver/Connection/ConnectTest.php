@@ -290,6 +290,7 @@ describe('tls', function (): void {
             dsn: variable('ORACLE_MTLS_CONNECT_STRING'),
             walletLocation: wallet('mtls-encrypted'),
             walletPassword: $walletPassword,
+            password: 'Pa55-' . bin2hex(random_bytes(6)),
             standalone: true,
         );
 
