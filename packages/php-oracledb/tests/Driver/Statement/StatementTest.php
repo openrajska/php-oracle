@@ -53,6 +53,15 @@ dataset('statementKinds', function () {
 });
 
 /**
+ * @return iterable<string, array{string}>
+ */
+dataset('statements that are not queries', function () {
+    yield 'DDL' => ['drop table statement_rows'];
+    yield 'DML' => ['insert into statement_rows (id) values (1)'];
+    yield 'anonymous block' => ['begin insert into statement_rows (id) values (1); end;'];
+});
+
+/**
  * @return iterable<string, array{RowShape, KeyCase, list<array<int|string, int>>}>
  */
 dataset('rowShapes', function () {
@@ -78,6 +87,7 @@ dataset('duplicateColumns', function () {
 dataset('usesAfterClose', function () {
     $options = TestCase::options();
     yield 'execute()' => [static fn (Session $c): Closure => static fn (): mixed => $c->execute('select 1 from dual', [], $options)];
+    yield 'query()' => [static fn (Session $c): Closure => static fn (): mixed => $c->query('select 1 from dual', [], $options)];
     yield 'executeMany()' => [static fn (Session $c): Closure => static fn (): mixed => $c->executeMany('insert into statement_rows (id) values (:id)', [['id' => 1]], $options)];
     yield 'commit()' => [static fn (Session $c): Closure => $c->commit(...)];
     yield 'rollback()' => [static fn (Session $c): Closure => $c->rollback(...)];
@@ -130,6 +140,15 @@ describe('running statements', function (): void {
             ->and($execution->implicitResults())->toBeEmpty()
             ->and($execution->warning())->toBeNull();
     })->with('statementKinds');
+
+    it('refuses a statement that is not a query without running it', function (string $sql): void {
+        $connection = $this->connect();
+
+        $query = fn () => $connection->query($sql, [], $this->options());
+
+        expect($query)->toThrow(UsageException::class, 'select() runs a query, and this statement is not one; run it with run().')
+            ->and(otherSession()->select('select count(*) from statement_rows')->value())->toBe(0);
+    })->with('statements that are not queries');
 });
 
 describe('rows', function (): void {

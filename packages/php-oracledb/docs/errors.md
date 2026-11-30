@@ -15,7 +15,7 @@ OracleException (interface)                     sql(), call()
 ├─ TimeoutException        RuntimeException     the Call timeout
 ├─ UnsupportedException    RuntimeException     a feature not supported yet
 ├─ ConfigurationException  LogicException       a rejected dsn or wallet, an invalid config, the extension missing or incompatible
-└─ UsageException          LogicException       a programming mistake, caught before any Round trip
+└─ UsageException          LogicException       a programming mistake in the calling code
 ```
 
 ```php
@@ -47,10 +47,13 @@ yours can turn it back on, for that pooled Session's later users too.
 
 ## `UsageException`: fix the code
 
-Mistakes in the calling code are thrown before anything reaches the server:
-bind keys, a value that needs a typed bind, a narrowing getter on the wrong
-type, transaction state, use after `close()`, `runMany()` rows that disagree.
-The message names the fix:
+Mistakes in the calling code are thrown before the statement runs: bind
+keys, a value that needs a typed bind, `select()` of a statement that is not
+a query, transaction state, use after `close()`, `runMany()` rows that
+disagree. Mistakes in reading what a statement gave back are thrown after it
+ran, and its work stands: a narrowing getter on the wrong type, `out()` of a
+bind that is IN only, `rows()` of a statement that is not a query. The
+message names the fix:
 
 ```php
 try {

@@ -148,14 +148,14 @@ describe('queries', function (): void {
         expect($execution->rows())->toBe($rows);
     });
 
-    it('runs a statement that is not a query and throws usage exception', function (): void {
+    it('refuses a statement that is not a query without running it', function (): void {
         $select = fn () => $this->connection->select('insert into cursor_writes values (1)');
 
         expect($select)->toThrow(function (UsageException $usageException): void {
-            expect($usageException->getMessage())->toContain('results()', 'out()')
+            expect($usageException->getMessage())->toBe('select() runs a query, and this statement is not one; run it with run().')
                 ->and($usageException->sql())->toBe('insert into cursor_writes values (1)');
         })
-            ->and($this->connection->select('select count(*) from cursor_writes')->value())->toBe(1);
+            ->and($this->connection->select('select count(*) from cursor_writes')->value())->toBe(0);
     });
 
     it('describes its columns before the first row', function (): void {

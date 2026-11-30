@@ -91,16 +91,20 @@ final class Connection
     }
 
     /**
-     * Runs a query and returns its rows: the same as `run()->rows()`.
+     * Runs a query and returns its rows.
      *
      * Under Autocommit the query commits too, so `SELECT … FOR UPDATE`
      * loses its locks at once: run it inside a transaction to keep them.
      *
      * @param array<string, mixed> $binds keyed by placeholder name, without ':'
+     *
+     * @throws UsageException if the statement is not a query, before it runs
      */
     public function select(string $sql, #[SensitiveParameter] array $binds = [], Options | null $options = null): Cursor
     {
-        return $this->run($sql, $binds, $options)->rows();
+        $execution = new Execution($this->driver->query($sql, $binds, $this->resolve($options)), $sql, $this->state);
+
+        return $execution->rows();
     }
 
     /**

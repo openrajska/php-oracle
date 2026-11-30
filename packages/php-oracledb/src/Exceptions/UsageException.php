@@ -8,8 +8,9 @@ use LogicException;
 use Rajska\Oracle\Database\Exceptions\Concerns\CarriesStatement;
 
 /**
- * A programmer mistake, detected before any Round trip: a bind error, a
- * transaction-state error, use after `close()`.
+ * A programmer mistake: a bind error, a transaction-state error, use after
+ * `close()`, detected before the statement runs; or a mistake in reading
+ * what a statement gave back, after it ran.
  */
 final class UsageException extends LogicException implements OracleException
 {

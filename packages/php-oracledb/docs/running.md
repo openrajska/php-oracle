@@ -3,15 +3,16 @@
 | Verb | Runs | Returns |
 |---|---|---|
 | `run($sql, $binds)` | anything: a query, DML, DDL, an Anonymous block | `Execution` |
-| `select($sql, $binds)` | a query; the same as `run()->rows()` | `Cursor` |
+| `select($sql, $binds)` | a query, and nothing else | `Cursor` |
 | `procedure($name, $binds)` | a stored procedure, by name | `Execution` |
 | `function($name, $binds)` | a stored function, by name | `PendingFunction`, then a type terminal |
 | `runMany($sql, $rows)` | one statement per bind row, in one Round trip ([Array DML](transactions.md#array-dml)) | `ArrayDml` |
 
 Binds are always named: `['id' => 1]` for `:id`. See [Binds](binds.md).
 
-Core never classifies SQL. `select()` of an `UPDATE` runs the update, then
-throws `UsageException` because there are no rows to return.
+`select()` of an `UPDATE` throws `UsageException` without running it: the
+statement kind is known once the SQL is parsed, on the client. `run()` runs
+any statement; its `rows()` throws only after an `UPDATE` ran.
 
 ## Execution
 

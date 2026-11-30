@@ -349,6 +349,96 @@ impl NativeConnection {
         binds: &ZendHashTable,
         options: &ZendHashTable,
     ) -> PhpResult<ZBox<ZendHashTable>> {
+        self.run_statement(sql, binds, options, false)
+    }
+
+    /// Runs a query, as `execute()` does. Any other statement is refused
+    /// once parsed, before it runs.
+    #[php(sensitive(binds))]
+    pub fn query(
+        &self,
+        sql: &str,
+        binds: &ZendHashTable,
+        options: &ZendHashTable,
+    ) -> PhpResult<ZBox<ZendHashTable>> {
+        self.run_statement(sql, binds, options, true)
+    }
+
+    /// Runs one DML statement or PL/SQL block once per row of binds, every
+    /// row in one execute (see [`array_dml`]):
+    /// `['rowCount' => int, 'outValues' => array<string, list<list<mixed>>>]`,
+    /// each OUT bind giving one list per row. When rows fail, none is
+    /// applied, and the error (kind `array_dml`) lists every one of them.
+    #[php(sensitive(rows))]
+    pub fn execute_many(
+        &self,
+        sql: &str,
+        rows: &ZendHashTable,
+        options: &ZendHashTable,
+    ) -> PhpResult<ZBox<ZendHashTable>> {
+        self.state.run(|| {
+            let options = Options::read(options)?;
+            let outcome = array_dml::execute(&self.state, sql, rows, &options)?;
+            let mut result = ZendHashTable::with_capacity(2);
+            result
+                .insert(
+                    "rowCount",
+                    i64::try_from(outcome.row_count).unwrap_or(i64::MAX),
+                )
+                .map_err(put)?;
+            result
+                .insert("outValues", outcome.out_values)
+                .map_err(put)?;
+            Ok(result)
+        })
+    }
+
+    pub fn commit(&self) -> PhpResult<()> {
+        self.state
+            .run(|| self.state.with(|session| Ok(session.commit()?)))
+    }
+
+    pub fn rollback(&self) -> PhpResult<()> {
+        self.state
+            .run(|| self.state.with(|session| Ok(session.rollback()?)))
+    }
+
+    /// Replaces the whole tracing set (`module`, `action`,
+    /// `clientIdentifier`, `clientInfo`), with no Round trip.
+    pub fn trace(&self, tracing: &ZendHashTable) -> PhpResult<()> {
+        self.state.run(|| {
+            let tracing = Tracing::read("$tracing", tracing)?;
+            self.state.with(|session| tracing.apply(session))
+        })
+    }
+
+    /// The Server version from the connect handshake: five parts.
+    pub fn server_version(&self) -> PhpResult<String> {
+        self.state.run(|| {
+            self.state
+                .with(|session| Ok(session.version()?.to_string()))
+        })
+    }
+
+    /// Release, now: the Connection's Cursors stop working, the transaction
+    /// rolls back, and the Session goes back to its Pool (or is discarded,
+    /// if Broken). Idempotent; never throws for a failed rollback.
+    pub fn close(&self) -> PhpResult<()> {
+        run(|| {
+            self.state.release();
+            Ok(())
+        })
+    }
+}
+
+impl NativeConnection {
+    fn run_statement(
+        &self,
+        sql: &str,
+        binds: &ZendHashTable,
+        options: &ZendHashTable,
+        query_only: bool,
+    ) -> PhpResult<ZBox<ZendHashTable>> {
         self.state.run(|| {
             let options = Options::read(options)?;
             // Types are described here, outside the Session's lock: reading
@@ -495,6 +585,11 @@ impl NativeConnection {
                 self.state.timed(options.timeout, || {
                     // Building parses the SQL on the client: no Round trip.
                     let statement = self.state.with(prepare)?;
+                    if query_only && !statement.is_query() {
+                        return Err(Error::usage(
+                            "select() runs a query, and this statement is not one; run it with run().",
+                        ));
+                    }
                     // Every check that needs no Round trip, before the LOB
                     // writes, which do.
                     let matched = binds.matched(statement.bind_names())?;
@@ -522,72 +617,6 @@ impl NativeConnection {
             result.insert("implicitResults", results).map_err(put)?;
             result.insert("warning", warning.as_deref()).map_err(put)?;
             Ok(result)
-        })
-    }
-
-    /// Runs one DML statement or PL/SQL block once per row of binds, every
-    /// row in one execute (see [`array_dml`]):
-    /// `['rowCount' => int, 'outValues' => array<string, list<list<mixed>>>]`,
-    /// each OUT bind giving one list per row. When rows fail, none is
-    /// applied, and the error (kind `array_dml`) lists every one of them.
-    #[php(sensitive(rows))]
-    pub fn execute_many(
-        &self,
-        sql: &str,
-        rows: &ZendHashTable,
-        options: &ZendHashTable,
-    ) -> PhpResult<ZBox<ZendHashTable>> {
-        self.state.run(|| {
-            let options = Options::read(options)?;
-            let outcome = array_dml::execute(&self.state, sql, rows, &options)?;
-            let mut result = ZendHashTable::with_capacity(2);
-            result
-                .insert(
-                    "rowCount",
-                    i64::try_from(outcome.row_count).unwrap_or(i64::MAX),
-                )
-                .map_err(put)?;
-            result
-                .insert("outValues", outcome.out_values)
-                .map_err(put)?;
-            Ok(result)
-        })
-    }
-
-    pub fn commit(&self) -> PhpResult<()> {
-        self.state
-            .run(|| self.state.with(|session| Ok(session.commit()?)))
-    }
-
-    pub fn rollback(&self) -> PhpResult<()> {
-        self.state
-            .run(|| self.state.with(|session| Ok(session.rollback()?)))
-    }
-
-    /// Replaces the whole tracing set (`module`, `action`,
-    /// `clientIdentifier`, `clientInfo`), with no Round trip.
-    pub fn trace(&self, tracing: &ZendHashTable) -> PhpResult<()> {
-        self.state.run(|| {
-            let tracing = Tracing::read("$tracing", tracing)?;
-            self.state.with(|session| tracing.apply(session))
-        })
-    }
-
-    /// The Server version from the connect handshake: five parts.
-    pub fn server_version(&self) -> PhpResult<String> {
-        self.state.run(|| {
-            self.state
-                .with(|session| Ok(session.version()?.to_string()))
-        })
-    }
-
-    /// Release, now: the Connection's Cursors stop working, the transaction
-    /// rolls back, and the Session goes back to its Pool (or is discarded,
-    /// if Broken). Idempotent; never throws for a failed rollback.
-    pub fn close(&self) -> PhpResult<()> {
-        run(|| {
-            self.state.release();
-            Ok(())
         })
     }
 }
