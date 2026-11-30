@@ -1,0 +1,94 @@
+name: Release Extension
+
+# Publishes the release v<version> of openrajska/php-oracledb-ext from the
+# monorepo tag php-oracledb-ext-v<version> (ADR 0003): every asset is built
+# before anything is published, and the split repository's tag v<version>
+# appears only when the release is complete.
+#
+# A run by hand with the version repeats a failed release from its tag,
+# reusing its draft.
+on:
+  push:
+    tags: ["php-oracledb-ext-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release again, e.g. 0.1.0; its tag must exist
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-php-oracledb-ext
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag, the crate and the changelog agree
+        id: check
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: .github/scripts/release-check.sh php-oracledb-ext "$VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: check
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    uses: ./.github/workflows/build-extension.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+      ref: ${{ needs.check.outputs.commit }}
+
+  split:
+    name: Split
+    needs: [check, build]
+    uses: ./.github/workflows/split.yml
+    with:
+      package: php-oracledb-ext
+      ref: ${{ needs.check.outputs.commit }}
+    secrets:
+      SPLIT_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+
+  publish:
+    name: Publish
+    needs: [check, split]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: php_oracledb-*
+          path: dist
+          merge-multiple: true
+
+      - name: Release v${{ needs.check.outputs.version }}
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          SPLIT_SHA: ${{ needs.split.outputs.sha }}
+          GH_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+        run: |
+          .github/scripts/release-check.sh php-oracledb-ext "$VERSION" "$RUNNER_TEMP/notes.md" > /dev/null
+          .github/scripts/release.sh openrajska/php-oracledb-ext "$VERSION" "$SPLIT_SHA" "$RUNNER_TEMP/notes.md" dist/*.zip
