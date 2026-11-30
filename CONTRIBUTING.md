@@ -322,7 +322,7 @@ The split and the releases write to the split repositories with
 stop until it is renewed.
 
 > [!IMPORTANT]
-> `SPLIT_TOKEN` expires on **TODO: date to be filled in by the maintainer**.
+> `SPLIT_TOKEN` expires on **2027-12-01**.
 
 To renew it, before it expires:
 
