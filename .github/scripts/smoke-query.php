@@ -1,7 +1,7 @@
 <?php
 
 // Runs from the directory of an application that required Core, with the
-// Extension loaded: connects through Core and checks the row a query returns.
+// Extension loaded.
 
 declare(strict_types = 1);
 

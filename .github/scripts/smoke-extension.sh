@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: smoke-extension.sh <package>:<version> <extension name>
+# usage: smoke-extension.sh <package>:<version> <extension name>
 #
 # Installs the extension with PIE the way a user does and fails unless PIE
 # downloaded a pre-built binary (it never compiled) and PHP loads it at that
