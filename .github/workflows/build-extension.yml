@@ -1,0 +1,157 @@
+name: build-extension
+
+# Builds the Extension as a PIE asset on every target (ADR 0002) and uploads
+# each zip as a workflow artifact named after the asset. It publishes nothing.
+#
+# The release workflow calls it with the version it releases. That call also
+# attests every asset, so the calling job must grant `contents: read`,
+# `id-token: write`, `attestations: write` and `artifact-metadata: write`.
+on:
+  pull_request:
+    paths:
+      - packages/php-oracledb-ext/**
+      - .github/workflows/build-extension.yml
+      - .github/scripts/build-extension.sh
+      - .github/scripts/install-extension-build-tools.sh
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: The version the assets are named after, e.g. 0.1.0
+        required: true
+        type: string
+      ref:
+        description: The commit to build, such as the release's tag (default the caller's)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # A called run shares the caller's github.workflow, so only pull requests
+  # share a group.
+  group: build-extension-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Same toolchain as ci.yml and ddev.
+  RUST_TOOLCHAIN: "1.100.0"
+
+jobs:
+  linux:
+    name: ${{ matrix.arch }} linux ${{ matrix.libc }} ${{ matrix.ts }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    # A failed musl arm64 build leaves its asset out of the release instead
+    # of blocking it (spec #81).
+    continue-on-error: ${{ matrix.arch == 'arm64' && matrix.libc == 'musl' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, arm64]
+        libc: [glibc, musl]
+        ts: [nts, zts]
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { libc: glibc, distro: bookworm }
+          - { libc: musl, distro: alpine }
+          - { ts: nts, variant: cli }
+          - { ts: zts, variant: zts }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Build in php:8.4-${{ matrix.variant }}-${{ matrix.distro }}
+        env:
+          IMAGE: php:8.4-${{ matrix.variant }}-${{ matrix.distro }}
+          TS: ${{ matrix.ts }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src \
+            -v "$GITHUB_STEP_SUMMARY:/step-summary" -e GITHUB_STEP_SUMMARY=/step-summary \
+            -e CARGO_TERM_COLOR -e RUST_TOOLCHAIN -e TS -e VERSION \
+            "$IMAGE" sh -euc '
+              .github/scripts/install-extension-build-tools.sh
+              . "$HOME/.cargo/env"
+              .github/scripts/build-extension.sh
+            '
+
+      - name: Name the artifact
+        id: asset
+        run: echo "name=$(basename dist/*.zip .zip)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.asset.outputs.name }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  macos:
+    name: arm64 darwin ${{ matrix.ts }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ts: [nts, zts]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up PHP 8.4 ${{ matrix.ts }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          coverage: none
+        env:
+          phpts: ${{ matrix.ts }}
+
+      - name: Install Rust ${{ env.RUST_TOOLCHAIN }}
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+
+      - name: Build
+        env:
+          TS: ${{ matrix.ts }}
+          VERSION: ${{ inputs.version }}
+        run: .github/scripts/build-extension.sh
+
+      - name: Name the artifact
+        id: asset
+        run: echo "name=$(basename dist/*.zip .zip)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.asset.outputs.name }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  attest:
+    name: Attest the assets
+    if: inputs.version != ''
+    needs: [linux, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: php_oracledb-*
+          path: dist
+          merge-multiple: true
+
+      - uses: actions/attest@v4
+        with:
+          subject-path: dist/*.zip

@@ -6,12 +6,15 @@ is its own context with its own language. Core owns the shared domain language
 
 ## Contexts
 
-- [Core](./packages/php-oracle/GLOSSARY.md) (`openrajska/php-oracle`): the
-  typed API that users call and the Driver contract that Backends implement.
-- **Extension** (`openrajska/php-oracle-ext`): the native `oracledb` PHP
-  extension that hosts the Rust thin Backend. No glossary yet.
-- **Laravel adapter** (`openrajska/laravel-oracle`): integrates Core into
-  Laravel's database layer. No glossary yet.
+- [Core](./packages/php-oracledb/GLOSSARY.md) (`openrajska/php-oracledb`,
+  namespace `Rajska\Oracle\Database\`): the typed API that users call and the
+  Driver contract that Backends implement.
+- **Extension** (`openrajska/php-oracledb-ext`, namespace
+  `Rajska\Oracle\Database\Extension\`): the native `oracledb` PHP extension
+  that hosts the Rust thin Backend. No glossary yet.
+- **Laravel adapter** (`openrajska/laravel-oracledb`, namespace
+  `Rajska\Oracle\Database\Laravel\`): integrates Core into Laravel's database
+  layer. No glossary yet.
 
 ## Relationships
 

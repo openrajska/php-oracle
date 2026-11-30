@@ -1,0 +1,93 @@
+name: Release Core
+
+# Publishes the release v<version> of openrajska/php-oracledb from the
+# monorepo tag php-oracledb-v<version> (ADR 0003). Core ships no assets.
+#
+# A run by hand with the version repeats a failed release from its tag,
+# reusing its draft. A run for a version already published stops after the
+# check and succeeds.
+on:
+  push:
+    tags: ["php-oracledb-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release again, e.g. 0.1.0; its tag must exist
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-php-oracledb
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the version
+    if: github.repository == 'openrajska/php-oracle'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      commit: ${{ steps.check.outputs.commit }}
+      published: ${{ steps.published.outputs.published }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag and the changelog agree
+        id: check
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: .github/scripts/release-check.sh php-oracledb "$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Is v${{ steps.check.outputs.version }} already published?
+        id: published
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-published.sh openrajska/php-oracledb "$VERSION" >> "$GITHUB_OUTPUT"
+
+  split:
+    name: Split
+    if: github.repository == 'openrajska/php-oracle' && needs.check.outputs.published == 'false'
+    needs: check
+    uses: ./.github/workflows/split.yml
+    with:
+      package: php-oracledb
+      ref: ${{ needs.check.outputs.commit }}
+    secrets:
+      SPLIT_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+
+  publish:
+    name: Publish
+    if: github.repository == 'openrajska/php-oracle'
+    needs: [check, split]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Release v${{ needs.check.outputs.version }}
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          SPLIT_SHA: ${{ needs.split.outputs.sha }}
+          GH_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+        run: |
+          .github/scripts/release-check.sh php-oracledb "$VERSION" "$RUNNER_TEMP/notes.md" > /dev/null
+          .github/scripts/release.sh openrajska/php-oracledb "$VERSION" "$SPLIT_SHA" "$RUNNER_TEMP/notes.md"
+
+  smoke:
+    name: Smoke test
+    if: github.repository == 'openrajska/php-oracle'
+    needs: [check, publish]
+    uses: ./.github/workflows/smoke.yml
+    with:
+      core-version: ${{ needs.check.outputs.version }}

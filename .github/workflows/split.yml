@@ -1,0 +1,69 @@
+name: split
+
+# Keeps each package's read-only split repository (openrajska/<package>),
+# which Packagist and PIE read, at the split of main.
+#
+# A release calls it with its package and its tag's commit: the call waits
+# for any split in flight, splits main, and returns the split commit of
+# that ref, already pushed, as `sha`.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      package:
+        description: The folder under packages/, which is also its split repository's name
+        type: string
+        required: true
+      ref:
+        description: A commit on main, such as the release's tag
+        type: string
+        required: true
+    secrets:
+      # Not required, so that a missing secret fails with split.sh's message.
+      SPLIT_TOKEN:
+        required: false
+    outputs:
+      sha:
+        description: The split commit of `ref`, present on the split repository's main
+        value: ${{ jobs.split.outputs.sha }}
+
+permissions:
+  contents: read
+
+jobs:
+  split:
+    name: Split ${{ matrix.package }}
+    if: github.repository == 'openrajska/php-oracle'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(inputs.package && format('[{0}]', toJSON(inputs.package)) || '["php-oracledb", "php-oracledb-ext"]') }}
+    # In a called workflow github.ref and github.workflow are the caller's,
+    # so the group names the branch itself. queue: max keeps every waiting
+    # split, where the default would cancel all but the newest, including a
+    # release's.
+    concurrency:
+      group: split-main
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      sha: ${{ steps.split.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+          # Checkout's credentials would override SPLIT_TOKEN on pushes to github.com.
+          persist-credentials: false
+
+      - name: Split and push
+        id: split
+        env:
+          PACKAGE: ${{ matrix.package }}
+          REF: ${{ inputs.ref }}
+          SPLIT_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+        run: .github/scripts/split.sh "$PACKAGE" "$REF" >> "$GITHUB_OUTPUT"

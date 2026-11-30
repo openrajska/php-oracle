@@ -53,16 +53,16 @@ The header is the first line. It takes the form `<type>(<scope>)!: <description>
 Scopes follow the monorepo layout. When a new package or top-level area appears,
 add its scope here first.
 
-| Scope      | Area                                                                 |
-|------------|----------------------------------------------------------------------|
-| `core`     | `packages/php-oracle`: the `openrajska/php-oracle` contract and API  |
-| `ext`      | `packages/php-oracle-ext`: the Rust extension (`oracledb`)           |
-| `laravel`  | `packages/laravel-oracle`: the Laravel adapter                       |
-| `spike`    | `spikes/`: throwaway experiments                                     |
-| `fixtures` | `fixtures/`: TLS certificates and listeners for the tests            |
-| `ddev`     | `.ddev/`: the local development environment                          |
-| `docs`     | `docs/`: research, ADRs and guides                                   |
-| `ci`       | `.github/`: workflows and automation                                 |
+| Scope      | Area                                                                    |
+|------------|-------------------------------------------------------------------------|
+| `core`     | `packages/php-oracledb`: the `openrajska/php-oracledb` contract and API |
+| `ext`      | `packages/php-oracledb-ext`: the Rust extension (`oracledb`)            |
+| `laravel`  | `packages/laravel-oracledb`: the Laravel adapter                        |
+| `spike`    | `spikes/`: throwaway experiments                                        |
+| `fixtures` | `fixtures/`: TLS certificates and listeners for the tests               |
+| `ddev`     | `.ddev/`: the local development environment                             |
+| `docs`     | `docs/`: research, ADRs and guides                                      |
+| `ci`       | `.github/`: workflows and automation                                    |
 
 `ci` is both a type and a scope. Use the `ci` type for CI changes, and use the
 `ci` scope only with another type, for example `fix(ci): …` when a workflow
@@ -156,12 +156,12 @@ creates the tables, types and PL/SQL it uses through `schema()->run()`
 
 ```bash
 # The Extension's suite
-(cd packages/php-oracle-ext && ddev cargo test)
+(cd packages/php-oracledb-ext && ddev cargo test)
 
 # Core's suite, with the Extension built and loaded
-ddev exec -d /var/www/html/packages/php-oracle-ext cargo build \
-  && ddev exec -d /var/www/html/packages/php-oracle composer install --ignore-platform-req=ext-oracledb \
-  && ddev exec -d /var/www/html/packages/php-oracle vendor/bin/pest
+ddev exec -d /var/www/html/packages/php-oracledb-ext cargo build \
+  && ddev exec -d /var/www/html/packages/php-oracledb composer install --ignore-platform-req=ext-oracledb \
+  && ddev exec -d /var/www/html/packages/php-oracledb vendor/bin/pest
 ```
 
 Core's suite has two parts (`--testsuite <name>` runs one): `functional`
@@ -170,8 +170,8 @@ spec #32, `new ExtensionManager()->connect($config)`). Each file names its
 TestCase with `uses()`; `tests/Functional/TestCase.php` and
 `tests/Driver/TestCase.php` extend `tests/TestCase.php`.
 
-The Extension's stub, `packages/php-oracle-ext/oracledb.stub.php`, has a copy
-in `packages/php-oracle/stubs/` for PHPStan; change both together (CI fails
+The Extension's stub, `packages/php-oracledb-ext/oracledb.stub.php`, has a copy
+in `packages/php-oracledb/stubs/` for PHPStan; change both together (CI fails
 when they differ).
 
 Core's suite fails on any PHP warning, notice or deprecation and runs with
@@ -203,11 +203,12 @@ SQL"
 
 Core `require`s `ext-oracledb`, but Composer runs without the Extension
 loaded, hence `--ignore-platform-req=ext-oracledb`. The constraint
-(`^0.1`) declares the oldest Extension Core works with; the adapter
-(`ExtensionDriver::MINIMUM`) refuses anything outside `>= minimum, <` the next
-breaking version on the first `connect()`. Raise both together, and only after
-releasing that Extension: its release is tagged `php-oracle-ext-v<version>`, and
-CI then runs Core's suite against the Extension built from that tag too
+(`^0.1`) declares the oldest Extension Core works with;
+`ExtensionManager` (`src/Driver/ExtensionManager.php`) refuses anything
+outside `>= MINIMUM, < BREAKING` on the first `connect()`. Raise its
+constants and the constraint together, and only after
+releasing that Extension: its release is tagged `php-oracledb-ext-v<version>`,
+and CI then runs Core's suite against the Extension built from that tag too
 (`.github/scripts/extension-matrix.sh`). Until the minimum has a tag, it is the
 checkout's own Extension and the regular legs cover it; running the workflow by
 hand with `minimum-ref` builds that leg from any ref.
@@ -237,6 +238,136 @@ ddev restart
 ddev fork run --locked --bin create_test_schema   # recreates the rsotest user
 ddev fork test --locked --all-features            # the crate's own suite
 ```
+
+## Releasing
+
+Each package is published from a read-only split repository, which
+Packagist and PIE read:
+
+| Package | Split repository | Monorepo tag | Workflow |
+|---|---|---|---|
+| Extension | `openrajska/php-oracledb-ext` | `php-oracledb-ext-v<version>` | Release Extension (`release-extension.yml`) |
+| Core | `openrajska/php-oracledb` | `php-oracledb-v<version>` | Release Core (`release-core.yml`) |
+
+`split.yml` cuts each package folder with `git subtree split` and pushes it
+to the split repository's `main` on every push to `main`. It can also be run
+by hand (`gh workflow run split.yml`), and each release calls it to get the
+split commit of its tag. Splits never cancel one another: they queue. The
+split repositories' history starts at the move to the `oracledb` names; the
+monorepo keeps the rest. Their issues and pull requests are turned off, and
+nothing in them is edited by hand: the split never forces a push, so a
+commit made there by hand stops it. The split and the releases run only in
+`openrajska/php-oracle`, not in forks.
+
+### Order
+
+The Extension is released before the Core release that needs it. For 0.1.0:
+the Extension first, then Core. A Core release that raises its minimum
+Extension waits for that Extension's release (see
+[Running the suites](#running-the-suites)).
+
+### Releasing a package
+
+1. For the Extension, set the crate's `version` in
+   `packages/php-oracledb-ext/Cargo.toml` (and `Cargo.lock`). Its release
+   fails when the tag's version differs from the crate's. Core declares no
+   version: its tag gives it.
+2. In the package's `CHANGELOG.md`, give the version's section its date
+   (`## [0.1.0] - 2026-12-01`). The release notes are that section; the
+   release fails without it.
+3. Commit and push to `main`.
+4. Tag that commit and push the tag:
+
+   ```bash
+   git tag php-oracledb-ext-v0.1.0
+   git push origin php-oracledb-ext-v0.1.0
+   ```
+
+A release first checks that its tag is on `main`, that the changelog has
+the version's section and, for the Extension, that the crate has that
+version. The Extension's release then builds every binary, so a failed
+build publishes nothing. Then it creates a draft release `v<version>` in
+the split repository, targeting the split commit, with the changelog section
+as its notes, uploads the binaries and publishes it. The `v<version>` tag is
+created only at that moment, so a failure before it leaves at most a draft.
+The musl arm64 build may fail without blocking the release; its binary is
+then left out. Core's release does the same, with no binaries, on its split
+repository. Each release ends with [the smoke test](#the-smoke-test).
+
+Extension releases are immutable: once published, a binary can never be
+replaced, and the fix for a wrong one is a new patch version.
+
+### Re-running a failed release
+
+If a release fails before it publishes, run its workflow by hand with the
+same version:
+
+```bash
+gh workflow run release-extension.yml -f version=0.1.0
+gh workflow run release-core.yml -f version=0.1.0
+```
+
+The run takes the workflows from `main`, and with them `release-check.sh`,
+`release-published.sh`, `release.sh` and `split.sh`, so a fix to those is
+picked up. It still
+releases the tag: it checks the tag again, builds the binaries from the
+tag's checkout (with that checkout's `build-extension.sh` and
+`install-extension-build-tools.sh`), reuses the draft and replaces the
+binaries it uploads again. The changelog section, the crate's version and
+those two build scripts are read at the tag; to fix them, fix `main`, move
+the tag to that commit and push it again (`git push -f origin <tag>`), which
+starts the release again.
+
+A published release is never changed. A run for a version the split
+repository has already published says so after the check, skips everything
+else, the smoke test included, and succeeds. To test a published release
+again, run the smoke test by hand.
+
+### The smoke test
+
+Each release workflow ends by calling `smoke.yml` with the version it
+published. In clean containers it installs the Extension with PIE and Core
+with Composer, both from Packagist, and runs a query (on macOS it only
+installs and loads the Extension). It first waits for the new version to
+reach Packagist, then tests it against the latest published version of the
+other package; while the other package has none, it skips. A target whose
+binary the release left out (musl arm64, see above) is skipped with a
+warning. Announce a release only after it passes. A failure after
+publication is fixed by a new patch release.
+
+To run it by hand, give the versions to test as `extension-version` and
+`core-version`; each defaults to the latest version on Packagist:
+
+```bash
+gh workflow run smoke.yml -f extension-version=0.1.0 -f core-version=0.1.0
+```
+
+Before the first smoke test of a package, the maintainer registers its split
+repository on Packagist.
+
+### Renewing `SPLIT_TOKEN`
+
+The split and the releases write to the split repositories with
+`SPLIT_TOKEN`, a fine-grained personal access token. When it expires, both
+stop until it is renewed.
+
+> [!IMPORTANT]
+> `SPLIT_TOKEN` expires on **2027-12-01**.
+
+To renew it, before it expires:
+
+1. Create a fine-grained token (GitHub → Settings → Developer settings →
+   Fine-grained tokens) with resource owner `openrajska`, **Only select
+   repositories**: `openrajska/php-oracledb` and `openrajska/php-oracledb-ext`,
+   and one repository permission, **Contents: Read and write** (GitHub adds
+   Metadata: Read-only). Nothing else.
+2. Store it as the Actions secret `SPLIT_TOKEN` of `openrajska/php-oracle`:
+
+   ```bash
+   gh secret set SPLIT_TOKEN -R openrajska/php-oracle
+   ```
+
+3. Update the expiry date above, and revoke the old token.
 
 ## License
 
