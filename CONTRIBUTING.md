@@ -283,9 +283,11 @@ The Extension's release builds every binary first, so a failed build
 publishes nothing. Then it creates a draft release `v<version>` in the split
 repository, targeting the split commit, uploads the binaries, sets the notes
 from the changelog and publishes it. The `v<version>` tag is created only at
-that moment. The musl arm64 build may fail without blocking the release; its
-binary is then left out. Core's release creates the `v<version>` release, with
-no binaries, on its split repository.
+that moment. Every target must build, except musl arm64: if either of its
+builds fails, the release leaves out both its binaries, says so in its notes,
+and the smoke test skips that target. Core's release first checks that the
+Extension it requires (its `ext-oracledb` minimum) is published, then creates
+the `v<version>` release, with no binaries, on its split repository.
 
 Extension releases are immutable: once published, a binary can never be
 replaced, and the fix for a wrong one is a new patch version.
@@ -313,7 +315,10 @@ published version of the other package. Announce a release only after it
 passes. A failure after publication is fixed by a new patch release.
 
 Before the first smoke test of a package, the maintainer registers its split
-repository on Packagist.
+repository on Packagist, with the GitHub hook that updates it on every tag
+(the package page must not warn that it is not auto-updated). Without it a
+new version reaches Packagist only on its periodic crawl, after the
+15 minutes the smoke test waits.
 
 ### Renewing `SPLIT_TOKEN`
 

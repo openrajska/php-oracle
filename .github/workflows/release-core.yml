@@ -1,0 +1,90 @@
+name: Release Core
+
+# The tag php-oracledb-v<version> publishes the release v<version> of
+# openrajska/php-oracledb, which Packagist reads (ADR 0003). Core ships no
+# binaries. Run it by hand with the version to repeat a failed release.
+on:
+  push:
+    tags: ["php-oracledb-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release again, e.g. 0.1.0; its tag must exist
+        required: true
+
+permissions:
+  contents: read
+
+# One group per version, as in release-extension.yml.
+concurrency:
+  group: release-core-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag against the changelog
+        id: version
+        env:
+          TAG_PREFIX: php-oracledb-v
+          INPUT_VERSION: ${{ inputs.version }}
+          PACKAGE: packages/php-oracledb
+        run: .github/scripts/release-version.sh >> "$GITHUB_OUTPUT"
+
+      # Published, Core could not be installed until that Extension is, and
+      # its release could not be taken back.
+      - name: Check that the Extension it needs is released
+        env:
+          SHA: ${{ steps.version.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git checkout -q "$SHA"
+          minimum=$(.github/scripts/extension-minimum.sh)
+          if ! gh api "repos/openrajska/php-oracledb-ext/releases/tags/v$minimum" --silent; then
+            echo "::error::Core needs oracledb $minimum, which openrajska/php-oracledb-ext has not published. Release the Extension first (CONTRIBUTING.md, Order)." >&2
+            exit 1
+          fi
+
+  split:
+    name: Split
+    needs: version
+    uses: ./.github/workflows/split.yml
+    with:
+      ref: ${{ needs.version.outputs.sha }}
+    secrets:
+      SPLIT_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+    permissions:
+      contents: read
+      actions: read
+
+  publish:
+    name: Publish
+    needs: [version, split]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
+
+      - name: Publish v${{ needs.version.outputs.version }}
+        env:
+          GH_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+          TARGET: ${{ needs.split.outputs.core }}
+        run: |
+          notes=$(mktemp)
+          .github/scripts/changelog-section.sh packages/php-oracledb/CHANGELOG.md "$VERSION" > "$notes"
+          .github/scripts/publish-release.sh openrajska/php-oracledb "$VERSION" "$TARGET" "$notes"

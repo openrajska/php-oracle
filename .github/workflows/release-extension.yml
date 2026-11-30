@@ -1,0 +1,100 @@
+name: Release Extension
+
+# The tag php-oracledb-ext-v<version> publishes the release v<version> of
+# openrajska/php-oracledb-ext with a PIE asset for every target (ADR 0003).
+# Every binary is built before anything is published, and the split
+# repository's v<version> tag only appears once the release is complete.
+# Run it by hand with the version to repeat a release that failed before
+# publishing: it reuses the draft and replaces its assets.
+on:
+  push:
+    tags: ["php-oracledb-ext-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release again, e.g. 0.1.0; its tag must exist
+        required: true
+
+permissions:
+  contents: read
+
+# One group per version: a group holds a single pending run, so a shared one
+# would cancel a release queued behind another.
+concurrency:
+  group: release-extension-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag against the crate and the changelog
+        id: version
+        env:
+          TAG_PREFIX: php-oracledb-ext-v
+          INPUT_VERSION: ${{ inputs.version }}
+          PACKAGE: packages/php-oracledb-ext
+        run: .github/scripts/release-version.sh >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: version
+    uses: ./.github/workflows/build-extension.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      ref: ${{ needs.version.outputs.sha }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+
+  split:
+    name: Split
+    needs: [version, build]
+    uses: ./.github/workflows/split.yml
+    with:
+      ref: ${{ needs.version.outputs.sha }}
+    secrets:
+      SPLIT_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+    permissions:
+      contents: read
+      actions: read
+
+  publish:
+    name: Publish
+    needs: [version, build, split]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: php_oracledb-*
+          path: dist
+          merge-multiple: true
+
+      - name: Draft, upload and publish v${{ needs.version.outputs.version }}
+        env:
+          GH_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+          TARGET: ${{ needs.split.outputs.extension }}
+        run: |
+          notes=$(mktemp)
+          .github/scripts/changelog-section.sh packages/php-oracledb-ext/CHANGELOG.md "$VERSION" > "$notes"
+          mapfile -t assets < <(.github/scripts/release-assets.sh "$VERSION" dist "$notes")
+          .github/scripts/publish-release.sh openrajska/php-oracledb-ext "$VERSION" "$TARGET" "$notes" "${assets[@]}"
