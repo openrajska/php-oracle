@@ -44,6 +44,9 @@ jobs:
     name: ${{ matrix.arch }} linux ${{ matrix.libc }} ${{ matrix.ts }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    # A failed musl arm64 build leaves its asset out of the release instead
+    # of blocking it (spec #81).
+    continue-on-error: ${{ matrix.arch == 'arm64' && matrix.libc == 'musl' }}
     strategy:
       fail-fast: false
       matrix:
