@@ -71,3 +71,10 @@ jobs:
         run: |
           .github/scripts/release-check.sh php-oracledb "$VERSION" "$RUNNER_TEMP/notes.md" > /dev/null
           .github/scripts/release.sh openrajska/php-oracledb "$VERSION" "$SPLIT_SHA" "$RUNNER_TEMP/notes.md"
+
+  smoke:
+    name: Smoke test
+    needs: [check, publish]
+    uses: ./.github/workflows/smoke.yml
+    with:
+      core-version: ${{ needs.check.outputs.version }}

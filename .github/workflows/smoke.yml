@@ -3,10 +3,20 @@ name: smoke
 # Installs both packages from Packagist the way a user does, in clean
 # images, and proves they work together: PIE must download a pre-built
 # Extension binary, and on Linux a query through Core must return its row.
+#
+# Each release calls it with the version it published, leaving the other
+# package's empty.
 on:
-  workflow_run:
-    workflows: [Release Extension, Release Core]
-    types: [completed]
+  workflow_call:
+    inputs:
+      extension-version:
+        description: The Extension version to install, e.g. 0.1.0 (default the latest on Packagist)
+        required: false
+        type: string
+      core-version:
+        description: The Core version to install, e.g. 0.1.0 (default the latest on Packagist)
+        required: false
+        type: string
   workflow_dispatch:
     inputs:
       extension-version:
@@ -29,7 +39,6 @@ env:
 jobs:
   versions:
     name: Versions
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -42,12 +51,8 @@ jobs:
       - name: The versions to install
         id: versions
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          RELEASED_WORKFLOW: ${{ github.event.workflow_run.name }}
-          RELEASED_REF: ${{ github.event.workflow_run.head_branch }}
           EXTENSION_VERSION: ${{ inputs.extension-version }}
           CORE_VERSION: ${{ inputs.core-version }}
-          GH_TOKEN: ${{ github.token }}
         run: .github/scripts/smoke-versions.sh >> "$GITHUB_OUTPUT"
 
   linux:
