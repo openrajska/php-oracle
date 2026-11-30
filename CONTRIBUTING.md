@@ -319,7 +319,8 @@ repository on Packagist.
 
 The split and the releases write to the split repositories with
 `SPLIT_TOKEN`, a fine-grained personal access token. When it expires, both
-stop until it is renewed.
+stop until it is renewed. From 14 days before its expiry, every split run
+shows a warning with the date.
 
 > [!IMPORTANT]
 > `SPLIT_TOKEN` expires on **TODO: date to be filled in by the maintainer**.

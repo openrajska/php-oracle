@@ -1,0 +1,78 @@
+name: split
+
+# Brings the read-only split repositories, openrajska/php-oracledb and
+# openrajska/php-oracledb-ext, up to main (ADR 0003). The release workflows
+# call it with the commit they release.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The monorepo commit to split
+        required: true
+        type: string
+    secrets:
+      SPLIT_TOKEN:
+        required: false
+    outputs:
+      extension:
+        description: The Extension's split commit
+        value: ${{ jobs.split.outputs.extension }}
+      core:
+        description: Core's split commit
+        value: ${{ jobs.split.outputs.core }}
+
+permissions:
+  contents: read
+
+jobs:
+  split:
+    name: Split
+    # The split repositories follow main only; releases are checked to be on it.
+    if: github.repository == 'openrajska/php-oracle' && (inputs.ref != '' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Never cancels a running split. A release calling this runs in its own
+    # group instead and waits below: in this group, a later push would
+    # replace its pending job.
+    concurrency:
+      group: split-${{ inputs.ref != '' && github.run_id || github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      extension: ${{ steps.split.outputs.extension }}
+      core: ${{ steps.split.outputs.core }}
+    steps:
+      - name: Wait for the split in flight
+        if: inputs.ref != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          deadline=$((SECONDS + 1800))
+          while :; do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/split.yml/runs?branch=main&per_page=20" \
+              --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            ((runs > 0)) || break
+            if ((SECONDS >= deadline)); then
+              echo "::error::A split of main has been running for 30 minutes." >&2
+              exit 1
+            fi
+            echo "Waiting for $runs split run(s) of main…"
+            sleep 20
+          done
+
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Split and push
+        id: split
+        env:
+          SPLIT_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+        run: .github/scripts/split.sh HEAD >> "$GITHUB_OUTPUT"
