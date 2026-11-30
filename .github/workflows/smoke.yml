@@ -10,23 +10,13 @@ on:
   workflow_dispatch:
     inputs:
       extension-version:
-        description: "Extension version (default: the latest on Packagist)"
+        description: The Extension version to install, e.g. 0.1.0 (default the latest on Packagist)
         required: false
-        default: ""
-      core-version:
-        description: "Core version (default: the latest on Packagist)"
-        required: false
-        default: ""
-  workflow_call:
-    inputs:
-      extension-version:
         type: string
-        required: false
-        default: ""
       core-version:
-        type: string
+        description: The Core version to install, e.g. 0.1.0 (default the latest on Packagist)
         required: false
-        default: ""
+        type: string
 
 permissions:
   contents: read
