@@ -6,9 +6,9 @@
 # assets uploaded to it, then the publication, which creates the tag
 # v<version>. A failure before that leaves a draft and no tag.
 #
-# A run after a failed one reuses its draft: it points it at <target>,
-# replaces the assets and deletes those this run does not upload. A
-# published release is never touched.
+# A run after a failed one reuses its draft: it points it at <target> and
+# replaces the assets it uploads again. A published release is never
+# touched.
 set -euo pipefail
 
 usage='usage: release.sh <repository> <version> <target> <notes> [<asset>...]'
@@ -35,15 +35,6 @@ if is_draft=$(gh release view "$tag" -R "$repository" --json isDraft --jq .isDra
     fail "$repository already has a published release $tag. A published release is never changed: release a new patch version."
   echo "Reusing the draft $tag of $repository."
   gh release edit "$tag" -R "$repository" --target "$target" --title "$tag" --notes-file "$notes"
-
-  if (($# > 0)); then
-    uploading=$(for asset in "$@"; do basename "$asset"; done)
-    gh release view "$tag" -R "$repository" --json assets --jq '.assets[].name' |
-      while read -r name; do
-        grep -qxF -- "$name" <<< "$uploading" ||
-          gh release delete-asset "$tag" "$name" -R "$repository" --yes
-      done
-  fi
 elif grep -q 'release not found' "$lookup"; then
   echo "Creating the draft $tag of $repository."
   gh release create "$tag" -R "$repository" --draft --target "$target" --title "$tag" --notes-file "$notes"
