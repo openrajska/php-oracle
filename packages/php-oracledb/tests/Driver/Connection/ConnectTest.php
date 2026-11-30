@@ -72,9 +72,15 @@ dataset('rejectedKeys', function () {
 /**
  * @return iterable<string, array{string}>
  */
-dataset('versionsOutsideTheRange', function () {
+dataset('versions below the range', function () {
     yield 'below the minimum' => ['0.0.9'];
     yield 'a pre-release of the minimum' => ['0.1.0-beta.1'];
+});
+
+/**
+ * @return iterable<string, array{string}>
+ */
+dataset('versions above the range', function () {
     yield 'the next 0.x minor' => ['0.2.0'];
     yield 'a pre-release of the next 0.x minor' => ['0.2.0-beta.1'];
     yield 'the next major' => ['1.0.0'];
@@ -184,16 +190,28 @@ describe('extension versions', function (): void {
         expect($connect)->toThrow(ConfigurationException::class, 'The oracledb extension is not loaded. Install it with `pie install openrajska/php-oracledb-ext`, then check it is enabled for this SAPI');
     });
 
-    it('refuses an extension outside the range naming both versions, the range and the upgrade command', function (string $version): void {
+    it('refuses an extension older than the range, telling you to upgrade the extension', function (string $version): void {
         $connect = fn (): Session => new ExtensionManager($version)->connect($this->config());
 
         expect($connect)->toThrow(function (ConfigurationException $exception) use ($version): void {
-            expect($exception->getMessage())->toMatch(
-                '/^oracledb ' . preg_quote($version, '/') . ' is loaded, but openrajska\/php-oracledb needs >= 0\.1\.0, < 0\.2\.0\. '
-                . 'Upgrade it with `pie install openrajska\/php-oracledb-ext:\^0\.1`\.$/',
+            expect($exception->getMessage())->toBe(
+                "oracledb {$version} is loaded, but openrajska/php-oracledb needs >= 0.1.0, < 0.2.0. "
+                . 'Upgrade the extension with `pie install openrajska/php-oracledb-ext:^0.1`.',
             );
         });
-    })->with('versionsOutsideTheRange');
+    })->with('versions below the range');
+
+    it('refuses an extension newer than the range, telling you to upgrade Core or install a compatible extension', function (string $version): void {
+        $connect = fn (): Session => new ExtensionManager($version)->connect($this->config());
+
+        expect($connect)->toThrow(function (ConfigurationException $exception) use ($version): void {
+            expect($exception->getMessage())->toBe(
+                "oracledb {$version} is loaded, but openrajska/php-oracledb needs >= 0.1.0, < 0.2.0. "
+                . 'Upgrade openrajska/php-oracledb to a release that supports it, '
+                . 'or install a compatible extension with `pie install openrajska/php-oracledb-ext:^0.1`.',
+            );
+        });
+    })->with('versions above the range');
 
     it('connects with an extension inside the range', function (string $version): void {
         $session = new ExtensionManager($version)->connect($this->config(standalone: true));
