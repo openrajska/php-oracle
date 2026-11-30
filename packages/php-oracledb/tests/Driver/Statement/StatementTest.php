@@ -11,6 +11,7 @@ use Rajska\Oracle\Database\Contracts\Driver\Locator;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
 use Rajska\Oracle\Database\Exceptions\QueryException;
 use Rajska\Oracle\Database\Exceptions\UniqueViolationException;
+use Rajska\Oracle\Database\Exceptions\UnsupportedException;
 use Rajska\Oracle\Database\Exceptions\UsageException;
 use Rajska\Oracle\Database\Statement\KeyCase;
 use Rajska\Oracle\Database\Statement\RowShape;
@@ -195,6 +196,26 @@ describe('rows', function (): void {
         $rows = $this->rows($connection, 'select 1 as a, 2 as a from dual', options: $this->options(rowShape: RowShape::List));
 
         expect($rows)->toBe([[1, 2]]);
+    });
+
+    it('refuse every read after one that failed, repeating its error', function (): void {
+        schema()->run('create json collection table statement_docs');
+        schema()->run('insert into statement_docs values (\'{"name": "first"}\')');
+
+        $connection = $this->connect();
+        $cursor = $this->cursor(
+            $connection,
+            "select level n, case when level = 5 then (select data from statement_docs) else json('{}') end doc from dual connect by level <= 10",
+            options: $this->options(fetchSize: 3),
+        );
+        $cursor->fetchBatch();
+
+        $read = fn (): array => $cursor->fetchBatch();
+
+        $refused = 'This Cursor stopped at an error and cannot be read any further: A JSON value holds an OSON id';
+        expect($read)->toThrow(UnsupportedException::class, 'A JSON value holds an OSON id')
+            ->and($read)->toThrow(UsageException::class, $refused)
+            ->and($read)->toThrow(UsageException::class, $refused);
     });
 });
 

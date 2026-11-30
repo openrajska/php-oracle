@@ -21,7 +21,9 @@ interface Cursor
 
     /**
      * The next rows, in their final PHP types: [] at the end and on every
-     * later call. At most one Round trip.
+     * later call. At most one Round trip. After a call fails, the rest of its
+     * batch is lost: every later call throws UsageException repeating that
+     * error.
      *
      * @return list<array<int|string, mixed>>
      */

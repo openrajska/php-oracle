@@ -20,6 +20,8 @@ use Rajska\Oracle\Database\Lob\Lob;
  * A second `foreach` continues where the first stopped; after the end it
  * yields nothing. The server cursor closes on `close()` or when the object
  * is destroyed, never at the end of the rows. Reading after `close()` fails.
+ * After a read fails, the Cursor fetches nothing more: every read that needs
+ * more rows throws UsageException repeating that error.
  *
  * @implements IteratorAggregate<int, array<int|string, mixed>>
  */

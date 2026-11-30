@@ -46,6 +46,9 @@ $every = $connection->select('select * from orders')->all();                    
 
 - **Single pass.** A second `foreach` continues where the first stopped,
   `all()` returns the rows not read yet, and a finished Cursor gives nothing.
+  After a read throws, the Cursor fetches nothing more: every read that needs
+  more rows throws `UsageException` repeating that error, so no row is
+  skipped. Run the query again.
 - **Closing.** The server cursor closes on `close()` or when the object goes,
   riding on the next Round trip. Dropping Cursors half-read never exhausts
   the server's `open_cursors`.

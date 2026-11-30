@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Rajska\Oracle\Database\Tests\Driver;
 
 use Override;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor;
 use Rajska\Oracle\Database\Contracts\Driver\Manager;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
 use Rajska\Oracle\Database\Driver\ExtensionManager;
@@ -85,6 +86,17 @@ abstract class TestCase extends BaseTestCase
 
     /**
      * @param array<string, mixed> $binds
+     */
+    public static function cursor(Session $connection, string $sql, array $binds = [], Options | null $options = null): Cursor
+    {
+        $cursor = $connection->execute($sql, $binds, $options ?? self::options())->cursor();
+        self::assertNotNull($cursor, "Not a query: $sql");
+
+        return $cursor;
+    }
+
+    /**
+     * @param array<string, mixed> $binds
      *
      * @return list<array<int|string, mixed>>
      *
@@ -92,8 +104,7 @@ abstract class TestCase extends BaseTestCase
      */
     public static function rows(Session $connection, string $sql, array $binds = [], Options | null $options = null): array
     {
-        $cursor = $connection->execute($sql, $binds, $options ?? self::options())->cursor();
-        self::assertNotNull($cursor, "Not a query: $sql");
+        $cursor = self::cursor($connection, $sql, $binds, $options);
         $rows = [];
         while (($batch = $cursor->fetchBatch()) !== []) {
             array_push($rows, ...$batch);
@@ -111,8 +122,7 @@ abstract class TestCase extends BaseTestCase
      */
     public static function value(Session $connection, string $sql, array $binds = []): mixed
     {
-        $cursor = $connection->execute($sql, $binds, self::options(autocommit: false))->cursor();
-        self::assertNotNull($cursor, "Not a query: $sql");
+        $cursor = self::cursor($connection, $sql, $binds, self::options(autocommit: false));
         $rows = $cursor->fetchBatch();
         $cursor->close();
         self::assertNotSame([], $rows, "No row: $sql");

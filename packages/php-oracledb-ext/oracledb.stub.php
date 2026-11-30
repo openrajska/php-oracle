@@ -123,6 +123,8 @@ final class Cursor
     public function columns(): array {}
 
     /**
+     * After a call fails, every later one fails repeating that error.
+     *
      * @return list<array<int|string, mixed>>
      *
      * @throws Exception
