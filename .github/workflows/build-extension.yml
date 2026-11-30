@@ -20,6 +20,11 @@ on:
         description: The version to build, e.g. 0.1.0; it must be the crate's
         required: true
         type: string
+      ref:
+        description: "The commit to build (default: the caller's)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -56,9 +61,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Build in php:8.4-${{ matrix.variant }}-${{ matrix.distro }}
+        id: build
+        # A release may go out without musl arm64 (spec #81). The job stays
+        # green so the release goes on, and the release leaves out both of
+        # its assets; pull requests still fail on it.
+        continue-on-error: ${{ inputs.version != '' && matrix.arch == 'arm64' && matrix.libc == 'musl' }}
         env:
           IMAGE: php:8.4-${{ matrix.variant }}-${{ matrix.distro }}
           TS: ${{ matrix.ts }}
@@ -73,11 +84,17 @@ jobs:
               .github/scripts/build-extension.sh
             '
 
+      - name: Report the dropped target
+        if: steps.build.outcome == 'failure'
+        run: echo "::warning::The ${{ matrix.arch }} ${{ matrix.libc }} ${{ matrix.ts }} build failed and is left out of this release."
+
       - name: Name the artifact
+        if: steps.build.outcome == 'success'
         id: asset
         run: echo "name=$(basename dist/*.zip .zip)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
+        if: steps.build.outcome == 'success'
         with:
           name: ${{ steps.asset.outputs.name }}
           path: dist/*.zip
@@ -94,6 +111,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Set up PHP 8.4 ${{ matrix.ts }}
