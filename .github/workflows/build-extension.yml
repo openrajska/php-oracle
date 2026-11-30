@@ -17,7 +17,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: The version to build, e.g. 0.1.0; it must be the crate's
+        description: The version the assets are named after, e.g. 0.1.0
         required: true
         type: string
       ref:

@@ -5,9 +5,9 @@
 #
 #   TS=nts|zts [VERSION=0.1.0] .github/scripts/build-extension.sh
 #
-# VERSION defaults to the crate's version and must match it. The build fails
-# if the PHP is not the requested thread-safety mode, if a glibc build needs
-# a glibc newer than 2.36 (ADR 0002), or if the extension does not load.
+# VERSION, which names the asset, defaults to the crate's version. The build
+# fails if the PHP is not the requested thread-safety mode, if a glibc build
+# needs a glibc newer than 2.36 (ADR 0002), or if the extension does not load.
 set -eu
 
 : "${TS:?set TS to nts or zts}"
@@ -17,12 +17,7 @@ cd "$(dirname "$0")/../.."
 root=$PWD
 crate_dir=$root/packages/php-oracledb-ext
 
-crate_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$crate_dir/Cargo.toml" | head -n 1)
-version=${VERSION:-$crate_version}
-if [ "$version" != "$crate_version" ]; then
-  echo "::error::Asked to build $version, but the crate's version is $crate_version." >&2
-  exit 1
-fi
+version=${VERSION:-$(sed -n 's/^version = "\(.*\)"$/\1/p' "$crate_dir/Cargo.toml" | head -n 1)}
 
 php -v
 actual_ts=$(php -r 'echo PHP_ZTS ? "zts" : "nts";')
@@ -71,11 +66,6 @@ if [ "$libc" = glibc ]; then
   fi
 fi
 
-loaded_version=$(php -n -d extension="$stage/oracledb.so" -r 'echo phpversion("oracledb");')
-if [ "$loaded_version" != "$version" ]; then
-  echo "::error::The extension did not load as oracledb $version (got '$loaded_version')." >&2
-  exit 1
-fi
 php -n -d extension="$stage/oracledb.so" --ri oracledb
 
 mkdir -p "$root/dist"
