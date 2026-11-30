@@ -126,11 +126,15 @@ final class Connection
      * @param string $name 1 to 3 dot-separated parts (`schema.package.function`), each an identifier or a double-quoted name
      * @param array<string, mixed> $binds keyed by parameter name
      *
-     * @throws UsageException if the name or a parameter name is not valid, before any Round trip
+     * @throws UsageException if the name or a parameter name is not valid, or a bind is `Out\` or `InOut\`, before any Round trip
      */
     public function function(string $name, #[SensitiveParameter] array $binds = [], Options | null $options = null): PendingFunction
     {
         $call = Call::of($name, $binds);
+        $outParameter = array_find_key($binds, static fn (mixed $bind): bool => $bind instanceof ReturnsValue);
+        if ($outParameter !== null) {
+            throw new UsageException("Parameter '$outParameter' takes an OUT or IN OUT bind, but function() reads only the return value; call $name in an Anonymous block through run() to read it.", 0, null, $name);
+        }
 
         return new PendingFunction(
             $call,

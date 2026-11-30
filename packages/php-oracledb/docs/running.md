@@ -112,9 +112,10 @@ $total = $connection->function('billing.order_total', ['order_id' => 1])->number
 
 The terminals mirror the [bind classes](binds.md#typed-binds): `varchar()`,
 `number()`, `boolean()`, `date()`, `timestampTz()`, `clob()`, `json()`,
-`cursor()`, `struct('type')`, `collection('type')` and the rest. A function
-that also has OUT parameters is called through `run()` with an Anonymous
-block:
+`cursor()`, `struct('type')`, `collection('type')` and the rest. They read only
+the return value, so `function()` refuses an `Out\` or `InOut\` bind before
+any Round trip. A function that also has OUT parameters is called through
+`run()` with an Anonymous block:
 
 ```php no-run
 $execution = $connection->run('BEGIN :total := billing.total_with_tax(:order_id, :tax); END;', [

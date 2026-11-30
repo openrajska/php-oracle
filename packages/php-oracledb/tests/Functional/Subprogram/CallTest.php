@@ -444,6 +444,14 @@ dataset('badBinds', function () {
 });
 
 /**
+ * @return iterable<string, array{Closure(): mixed}>
+ */
+dataset('returnedBinds', function () {
+    yield 'an OUT bind' => [static fn (): Out\Number => new Out\Number()];
+    yield 'an IN OUT bind' => [static fn (): InOut\Number => new InOut\Number(1)];
+});
+
+/**
  * A name under Oracle's naming rules; `{schema}` stands for the test's
  * schema.
  *
@@ -599,6 +607,20 @@ describe('function results', function (): void {
                 ->and($usageException->call())->toBe('call_objects.split_csv');
         });
     });
+
+    it('refuses an out or in out bind before any round trip', function (Closure $bind): void {
+        $sid = $this->sid($this->connection);
+
+        $trips = roundTrips($sid, function () use ($bind): void {
+            expect(fn () => $this->connection->function('call_pkg.f_number', ['p_value' => $bind()]))->toThrow(function (UsageException $usageException): void {
+                expect($usageException->getMessage())->toBe("Parameter 'p_value' takes an OUT or IN OUT bind, but function() reads only the return value; call call_pkg.f_number in an Anonymous block through run() to read it.")
+                    ->and($usageException->call())->toBe('call_pkg.f_number')
+                    ->and($usageException->sql())->toBeNull();
+            });
+        });
+
+        expect($trips)->toBe(0);
+    })->with('returnedBinds');
 });
 
 describe('call names', function (): void {
