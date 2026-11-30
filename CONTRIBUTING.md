@@ -306,22 +306,33 @@ gh workflow run release-extension.yml -f version=0.1.0
 gh workflow run release-core.yml -f version=0.1.0
 ```
 
-The run uses the workflow from `main`, so a fix to the workflow is picked
-up, but it releases the tag: it checks the tag again, builds the binaries
-from it, reuses the draft, replaces its binaries and removes those it no
-longer builds. The changelog section and the crate's version are read at
-the tag; to fix them, fix `main`, move the tag to that commit and push it
-again (`git push -f origin <tag>`), which starts the release again. A
-published release is never re-run.
+The run takes the workflows from `main`, and with them `release-check.sh`,
+`release.sh` and `split.sh`, so a fix to those is picked up. It still
+releases the tag: it checks the tag again, builds the binaries from the
+tag's checkout (with that checkout's `build-extension.sh` and
+`install-extension-build-tools.sh`), reuses the draft, replaces its
+binaries and removes those it no longer builds. The changelog section, the
+crate's version and those two build scripts are read at the tag; to fix
+them, fix `main`, move the tag to that commit and push it again
+(`git push -f origin <tag>`), which starts the release again. A published
+release is never re-run.
 
 ### The smoke test
 
-`smoke.yml` runs after each release, and by hand with the versions to test.
-In clean containers it installs the Extension with PIE and Core with
-Composer, both from Packagist, and runs a query (on macOS it only installs
-and loads the Extension). Each run tests a release against the latest
-published version of the other package. Announce a release only after it
-passes. A failure after publication is fixed by a new patch release.
+`smoke.yml` runs after each release. In clean containers it installs the
+Extension with PIE and Core with Composer, both from Packagist, and runs a
+query (on macOS it only installs and loads the Extension). Each run after a
+release tests it against the latest published version of the other
+package. A target whose binary the release left out (musl arm64, see
+above) is skipped with a warning. Announce a release only after it passes.
+A failure after publication is fixed by a new patch release.
+
+To run it by hand, give the versions to test as `extension-version` and
+`core-version`; each defaults to the latest version on Packagist:
+
+```bash
+gh workflow run smoke.yml -f extension-version=0.1.0 -f core-version=0.1.0
+```
 
 Before the first smoke test of a package, the maintainer registers its split
 repository on Packagist.
