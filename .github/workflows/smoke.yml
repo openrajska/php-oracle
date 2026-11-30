@@ -96,7 +96,27 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # A release may leave musl arm64 out (spec #81); any other target must
+      # be there, and PIE fails below if it is not.
+      - name: Is this target in the release
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTENSION_VERSION: ${{ needs.versions.outputs.extension }}
+          OPTIONAL: ${{ matrix.arch == 'arm64' && matrix.libc == 'musl' }}
+        run: |
+          released=true
+          if [[ $OPTIONAL == true ]]; then
+            assets=$(gh api "repos/openrajska/php-oracledb-ext/releases/tags/v$EXTENSION_VERSION" --jq '.assets[].name')
+            if [[ $assets != *-arm64-linux-musl* ]]; then
+              echo "::notice::Extension $EXTENSION_VERSION has no musl arm64 binaries: nothing to install here."
+              released=false
+            fi
+          fi
+          echo "released=$released" >> "$GITHUB_OUTPUT"
+
       - name: Install and query in php:8.4-${{ matrix.variant }}-${{ matrix.distro }}
+        if: steps.target.outputs.released == 'true'
         env:
           TS: ${{ matrix.ts }}
           EXTENSION_VERSION: ${{ needs.versions.outputs.extension }}
