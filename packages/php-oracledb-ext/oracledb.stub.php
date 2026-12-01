@@ -54,6 +54,18 @@ final class Connection
     public function execute(string $sql, #[\SensitiveParameter] array $binds, array $options): array {}
 
     /**
+     * `execute()` for a query; any other statement throws with `kind: usage`
+     * before it runs.
+     *
+     * @param array<string, mixed> $binds
+     * @param array{autocommit: bool, timeout: ?int, fetchSize: int, numbers: string, temporals: string, lobs: string, rowShape: string, keyCase: string} $options
+     * @return array{rowCount: int, cursor: Cursor, outValues: array<string, list<mixed>>, implicitResults: list<Cursor>, warning: ?string}
+     *
+     * @throws Exception
+     */
+    public function query(string $sql, #[\SensitiveParameter] array $binds, array $options): array {}
+
+    /**
      * @param list<array<string, mixed>> $rows
      * @param array{autocommit: bool, timeout: ?int, fetchSize: int, numbers: string, temporals: string, lobs: string, rowShape: string, keyCase: string} $options
      * @return array{rowCount: int, outValues: array<string, list<list<mixed>>>}
@@ -111,6 +123,8 @@ final class Cursor
     public function columns(): array {}
 
     /**
+     * After a call fails, every later one fails repeating that error.
+     *
      * @return list<array<int|string, mixed>>
      *
      * @throws Exception

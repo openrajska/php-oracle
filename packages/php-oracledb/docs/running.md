@@ -3,15 +3,16 @@
 | Verb | Runs | Returns |
 |---|---|---|
 | `run($sql, $binds)` | anything: a query, DML, DDL, an Anonymous block | `Execution` |
-| `select($sql, $binds)` | a query; the same as `run()->rows()` | `Cursor` |
+| `select($sql, $binds)` | a query, and nothing else | `Cursor` |
 | `procedure($name, $binds)` | a stored procedure, by name | `Execution` |
 | `function($name, $binds)` | a stored function, by name | `PendingFunction`, then a type terminal |
 | `runMany($sql, $rows)` | one statement per bind row, in one Round trip ([Array DML](transactions.md#array-dml)) | `ArrayDml` |
 
 Binds are always named: `['id' => 1]` for `:id`. See [Binds](binds.md).
 
-Core never classifies SQL. `select()` of an `UPDATE` runs the update, then
-throws `UsageException` because there are no rows to return.
+`select()` of an `UPDATE` throws `UsageException` without running it: the
+statement kind is known once the SQL is parsed, on the client. `run()` runs
+any statement; its `rows()` throws only after an `UPDATE` ran.
 
 ## Execution
 
@@ -45,6 +46,9 @@ $every = $connection->select('select * from orders')->all();                    
 
 - **Single pass.** A second `foreach` continues where the first stopped,
   `all()` returns the rows not read yet, and a finished Cursor gives nothing.
+  After a read throws, the Cursor fetches nothing more: every read that needs
+  more rows throws `UsageException` repeating that error, so no row is
+  skipped. Run the query again.
 - **Closing.** The server cursor closes on `close()` or when the object goes,
   riding on the next Round trip. Dropping Cursors half-read never exhausts
   the server's `open_cursors`.
@@ -78,10 +82,10 @@ Two columns with the same name under `RowShape::Assoc` throw
 `UsageException` when the Cursor opens, never overwrite each other: alias
 them, or use `RowShape::List`.
 
-`Options` also takes `fetchSize`, `timeout` and `values`. Every Cursor
-born of an Execution (its rows, REF CURSORs, nested Cursors, Implicit
-results) inherits that Execution's options, and they cannot change
-afterwards.
+`Options` also takes `fetchSize` (1 to 100 000), `timeout` and `values`;
+an invalid value throws `UsageException`. Every Cursor born of an Execution
+(its rows, REF CURSORs, nested Cursors, Implicit results) inherits that
+Execution's options, and they cannot change afterwards.
 
 ## Calls
 
@@ -112,9 +116,10 @@ $total = $connection->function('billing.order_total', ['order_id' => 1])->number
 
 The terminals mirror the [bind classes](binds.md#typed-binds): `varchar()`,
 `number()`, `boolean()`, `date()`, `timestampTz()`, `clob()`, `json()`,
-`cursor()`, `struct('type')`, `collection('type')` and the rest. A function
-that also has OUT parameters is called through `run()` with an Anonymous
-block:
+`cursor()`, `struct('type')`, `collection('type')` and the rest. They read only
+the return value, so `function()` refuses an `Out\` or `InOut\` bind before
+any Round trip. A function that also has OUT parameters is called through
+`run()` with an Anonymous block:
 
 ```php no-run
 $execution = $connection->run('BEGIN :total := billing.total_with_tax(:order_id, :tax); END;', [

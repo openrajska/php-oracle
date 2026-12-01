@@ -91,16 +91,20 @@ final class Connection
     }
 
     /**
-     * Runs a query and returns its rows: the same as `run()->rows()`.
+     * Runs a query and returns its rows.
      *
      * Under Autocommit the query commits too, so `SELECT … FOR UPDATE`
      * loses its locks at once: run it inside a transaction to keep them.
      *
      * @param array<string, mixed> $binds keyed by placeholder name, without ':'
+     *
+     * @throws UsageException if the statement is not a query, before it runs
      */
     public function select(string $sql, #[SensitiveParameter] array $binds = [], Options | null $options = null): Cursor
     {
-        return $this->run($sql, $binds, $options)->rows();
+        $execution = new Execution($this->driver->query($sql, $binds, $this->resolve($options)), $sql, $this->state);
+
+        return $execution->rows();
     }
 
     /**
@@ -126,11 +130,15 @@ final class Connection
      * @param string $name 1 to 3 dot-separated parts (`schema.package.function`), each an identifier or a double-quoted name
      * @param array<string, mixed> $binds keyed by parameter name
      *
-     * @throws UsageException if the name or a parameter name is not valid, before any Round trip
+     * @throws UsageException if the name or a parameter name is not valid, or a bind is `Out\` or `InOut\`, before any Round trip
      */
     public function function(string $name, #[SensitiveParameter] array $binds = [], Options | null $options = null): PendingFunction
     {
         $call = Call::of($name, $binds);
+        $outParameter = array_find_key($binds, static fn (mixed $bind): bool => $bind instanceof ReturnsValue);
+        if ($outParameter !== null) {
+            throw new UsageException("Parameter '$outParameter' takes an OUT or IN OUT bind, but function() reads only the return value; call $name in an Anonymous block through run() to read it.", 0, null, $name);
+        }
 
         return new PendingFunction(
             $call,

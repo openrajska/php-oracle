@@ -6,6 +6,7 @@ namespace Rajska\Oracle\Database;
 
 use Rajska\Oracle\Database\Exceptions\ConfigurationException;
 use Rajska\Oracle\Database\Statement\KeyCase;
+use Rajska\Oracle\Database\Statement\Options;
 use Rajska\Oracle\Database\Statement\RowShape;
 use Rajska\Oracle\Database\Statement\ValueMapping;
 use SensitiveParameter;
@@ -26,9 +27,9 @@ final readonly class ConnectionConfig
      * @param float|int $acquireTimeout seconds
      * @param int $statementCacheSize 0 disables the Statement cache
      * @param float|int|null $callTimeout seconds per Round trip; null = no limit
-     * @param int $fetchSize rows per Round trip, >= 1
+     * @param int $fetchSize rows per Round trip, 1 to Options::MAX_FETCH_SIZE
      *
-     * @throws ConfigurationException for a fetchSize or maxConnections below 1, a negative statementCacheSize or a timeout that is not a positive number of seconds
+     * @throws ConfigurationException for a fetchSize outside 1 to Options::MAX_FETCH_SIZE, a maxConnections below 1, a negative statementCacheSize or a timeout that is not a positive number of seconds
      */
     public function __construct(
         public string $dsn,
@@ -53,8 +54,8 @@ final readonly class ConnectionConfig
         public RowShape $rowShape = RowShape::Assoc,
         public KeyCase $keyCase = KeyCase::Native,
     ) {
-        if ($fetchSize < 1) {
-            throw new ConfigurationException("ConnectionConfig: fetchSize must be at least 1, got $fetchSize.");
+        if ($fetchSize < 1 || $fetchSize > Options::MAX_FETCH_SIZE) {
+            throw new ConfigurationException('ConnectionConfig: fetchSize must be between 1 and ' . Options::MAX_FETCH_SIZE . ", got $fetchSize.");
         }
         if ($maxConnections < 1) {
             throw new ConfigurationException("ConnectionConfig: maxConnections must be at least 1, got $maxConnections.");

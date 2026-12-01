@@ -43,13 +43,19 @@ final class ExtensionSession implements Session
             throw ExceptionTranslator::translate($exception, $sql);
         }
 
-        return new ExtensionResponse(
-            $result['rowCount'],
-            $result['cursor'] === null ? null : new ExtensionCursor($result['cursor'], $sql),
-            $result['outValues'] === [] ? [] : ExtensionCursor::handles($result['outValues'], $sql),
-            $result['implicitResults'] === [] ? [] : array_map(static fn (Cursor $cursor): ExtensionCursor => new ExtensionCursor($cursor, $sql), $result['implicitResults']),
-            $result['warning'],
-        );
+        return $this->response($result, $sql);
+    }
+
+    #[Override]
+    public function query(string $sql, #[SensitiveParameter] array $binds, Options $options): Response
+    {
+        try {
+            $result = $this->native->query($sql, $binds, $this->options($options));
+        } catch (Exception $exception) {
+            throw ExceptionTranslator::translate($exception, $sql);
+        }
+
+        return $this->response($result, $sql);
     }
 
     #[Override]
@@ -108,6 +114,20 @@ final class ExtensionSession implements Session
     public function close(): void
     {
         $this->native->close();
+    }
+
+    /**
+     * @param array{rowCount: int, cursor: ?Cursor, outValues: array<string, list<mixed>>, implicitResults: list<Cursor>, warning: ?string} $result
+     */
+    private function response(array $result, string $sql): Response
+    {
+        return new ExtensionResponse(
+            $result['rowCount'],
+            $result['cursor'] === null ? null : new ExtensionCursor($result['cursor'], $sql),
+            $result['outValues'] === [] ? [] : ExtensionCursor::handles($result['outValues'], $sql),
+            $result['implicitResults'] === [] ? [] : array_map(static fn (Cursor $cursor): ExtensionCursor => new ExtensionCursor($cursor, $sql), $result['implicitResults']),
+            $result['warning'],
+        );
     }
 
     /**

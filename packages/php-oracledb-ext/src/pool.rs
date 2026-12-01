@@ -212,8 +212,8 @@ impl PoolKey {
         config.set_connect_string(&self.dsn).map_err(Error::connect)
     }
 
-    /// A crate error while opening a Session: a transport connect that ran
-    /// out of `connectTimeout` is ORA-12170.
+    /// A crate error while opening a Session: a logon that ran out of
+    /// `connectTimeout` is ORA-12170.
     fn connect_error(&self, e: oracledb::Error) -> Error {
         match e.kind() {
             oracledb::ErrorKind::CallTimeoutExceeded => {

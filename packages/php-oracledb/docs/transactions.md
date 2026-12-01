@@ -4,8 +4,13 @@
 
 Outside an Explicit transaction a Connection is in Autocommit: every
 successful `run()`, `select()`, `procedure()`, `function()` and `runMany()`
-commits as part of its own Round trip, so the commit costs nothing extra. A
-failed one commits nothing.
+commits, and a failed one commits nothing. A query, and DML without OUT
+binds, commit as part of their own Round trip, so the commit costs nothing
+extra. A PL/SQL block (every `procedure()` and `function()`) and a statement
+with OUT binds (`returning … into`) give back values that are read after the
+execute, and reading them can fail: they run without the commit, which
+follows in one more Round trip once those values were read, or a rollback
+if the call failed.
 
 **`SELECT … FOR UPDATE` loses its locks at once under Autocommit**, because
 the query commits too; fetching more of it afterwards fails with ORA-01002.

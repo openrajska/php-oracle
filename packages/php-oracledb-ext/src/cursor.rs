@@ -345,6 +345,9 @@ pub struct NativeCursor {
     /// closing a parent invalidates this Cursor.
     parents: Vec<Arc<CursorSlot>>,
     exhausted: bool,
+    /// Set when a fetch failed: the rest of its batch is lost, so every
+    /// later fetch fails with this message, which repeats that error's.
+    failure: Option<String>,
     columns: Vec<Column>,
     /// The options of the execute this Cursor was born of, inherited by
     /// the Cursors nested in it.
@@ -383,6 +386,7 @@ impl NativeCursor {
             cursor: state.register(cursor),
             parents,
             exhausted: false,
+            failure: None,
             columns,
             options: options.clone(),
             state,
@@ -485,6 +489,7 @@ impl NativeCursor {
     }
 
     /// Up to `fetchSize` rows; `[]` at the end and on every later call.
+    /// After a fetch fails, every later call fails repeating that error.
     pub fn fetch_batch(&mut self) -> PhpResult<ZBox<ZendHashTable>> {
         let state = Arc::clone(&self.state);
         state.run(|| {
@@ -494,16 +499,19 @@ impl NativeCursor {
                 .as_mut()
                 .ok_or_else(|| Error::usage("The Cursor is closed."))?;
             self.ensure_parents_open()?;
-            let mut rows =
-                ZendHashTable::with_capacity(u32::try_from(self.fetch_size()).unwrap_or(0));
+            if let Some(failure) = &self.failure {
+                return Err(Error::usage(failure.as_str()));
+            }
             if self.exhausted {
-                return Ok(rows);
+                return Ok(ZendHashTable::new());
             }
             let size = self.fetch_size();
-            let mut fetched = Vec::with_capacity(size);
             // Each Round trip of the fetch gets the execute's Call timeout,
             // and so does each LOB read under LobMode::Inline.
-            self.exhausted = state.timed(self.options.timeout, || {
+            let batch = state.timed(self.options.timeout, || {
+                // Grows with the rows that came: reserving fetchSize up front
+                // takes memory outside memory_limit for rows that may not come.
+                let mut fetched = Vec::new();
                 let mut exhausted = false;
                 while fetched.len() < size {
                     match cursor.next() {
@@ -515,11 +523,27 @@ impl NativeCursor {
                     }
                 }
                 let _zone = temporal::Batch::start();
+                let mut rows =
+                    ZendHashTable::with_capacity(u32::try_from(fetched.len()).unwrap_or(0));
                 for row in &mut fetched {
                     rows.push(self.row(row)?).map_err(put)?;
                 }
-                Ok(exhausted)
-            })?;
+                Ok((rows, exhausted))
+            });
+            let (rows, exhausted) = match batch {
+                Ok(batch) => batch,
+                Err(e) => {
+                    // A PHP exception went to the caller as is: no message here.
+                    self.failure = Some(match e.message() {
+                        "" => "This Cursor stopped at an error and cannot be read any further.".to_owned(),
+                        message => format!(
+                            "This Cursor stopped at an error and cannot be read any further: {message}"
+                        ),
+                    });
+                    return Err(e);
+                }
+            };
+            self.exhausted = exhausted;
             Ok(rows)
         })
     }

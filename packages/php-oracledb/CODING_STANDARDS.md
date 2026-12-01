@@ -166,6 +166,8 @@ suggestions: a test that breaks one is rewritten.
       yield 'a valid email' => [fn () => new Email('a@b.c')];
 
 - A dataset lives in the one file that uses it. Never copy it.
+- A named dataset is a phrase in lower case, like a subject:
+  `dataset('versions below the range', …)`, never `versionsBelowTheRange`.
 
 ### Exceptions
 

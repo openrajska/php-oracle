@@ -58,12 +58,15 @@ Docker build stage or a PHPStan job. Tell it the extension comes later:
 composer install --ignore-platform-req=ext-oracledb
 ```
 
-**Upgrading.** Core declares the oldest extension it works with
-(`ext-oracledb: ^0.1`), and the extension is always released before the
-Core release that needs it. So upgrade the extension first, then Core. An
-extension outside the range Core accepts makes `connect()` throw a
-`ConfigurationException` naming both versions and the `pie install` command
-to run.
+**Upgrading.** Core accepts the extension versions its constraint
+(`ext-oracledb: ^0.1`) allows, and the extension is always released before
+the Core release that needs it. Within those versions, upgrade the
+extension first, then Core. Across a 0.x minor, the new version falls
+outside that range: Core 0.1 refuses extension 0.2 at `connect()`, and
+Composer refuses to install Core 0.1 once extension 0.2 is loaded. Upgrade
+both together, in the same deploy. An extension outside the range Core
+accepts makes `connect()` throw a `ConfigurationException` naming both
+versions and what to upgrade.
 
 ## Quick start
 

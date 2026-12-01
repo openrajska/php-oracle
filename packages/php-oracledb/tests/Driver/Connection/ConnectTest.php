@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Tests\Driver\Connection\ConnectTest;
 
+use Closure;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use Rajska\Oracle\Database\ConnectionConfig;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
@@ -72,9 +73,15 @@ dataset('rejectedKeys', function () {
 /**
  * @return iterable<string, array{string}>
  */
-dataset('versionsOutsideTheRange', function () {
+dataset('versions below the range', function () {
     yield 'below the minimum' => ['0.0.9'];
     yield 'a pre-release of the minimum' => ['0.1.0-beta.1'];
+});
+
+/**
+ * @return iterable<string, array{string}>
+ */
+dataset('versions above the range', function () {
     yield 'the next 0.x minor' => ['0.2.0'];
     yield 'a pre-release of the next 0.x minor' => ['0.2.0-beta.1'];
     yield 'the next major' => ['1.0.0'];
@@ -86,6 +93,21 @@ dataset('versionsOutsideTheRange', function () {
 dataset('pooledAndStandalone', function () {
     yield 'pooled' => [false];
     yield 'standalone' => [true];
+});
+
+/**
+ * Each closure gives the DSN of a server a connect can only time out on,
+ * and what must stay open while the connect runs.
+ *
+ * @return iterable<string, array{Closure(): array{dsn: string, listener?: resource}}>
+ */
+dataset('servers that never answer', function () {
+    yield 'an unroutable host' => [static fn (): array => ['dsn' => NOWHERE]];
+    yield 'a listener that accepts the connection and never answers' => [static function (): array {
+        $listener = stream_socket_server('tcp://127.0.0.1:0') ?: throw new RuntimeException('No local listener.');
+
+        return ['dsn' => stream_socket_get_name($listener, false) . '/FREEPDB1', 'listener' => $listener];
+    }];
 });
 
 /**
@@ -164,17 +186,19 @@ describe('connect strings', function (): void {
         'TNS alias from $TNS_ADMIN' => ['TNS_ADMIN'],
     ]);
 
-    it('gives up on an unroutable host within the connect timeout', function (bool $standalone): void {
+    it('gives up within the connect timeout on a server that never answers', function (Closure $server, bool $standalone): void {
+        /** @var array{dsn: string, listener?: resource} $server */
+        $server = $server();
         $started = microtime(true);
 
-        $connect = fn (): Session => $this->connect(dsn: NOWHERE, connectTimeout: 1.5, standalone: $standalone);
+        $connect = fn (): Session => $this->connect(dsn: $server['dsn'], connectTimeout: 1.5, standalone: $standalone);
 
         expect($connect)->toThrow(function (ConnectionException $exception) use ($started): void {
             expect($exception->getCode())->toBe(12170)
                 ->and($exception->getMessage())->toContain('connectTimeout of 1500 ms')
                 ->and(microtime(true) - $started)->toBeGreaterThanOrEqual(1.4)->toBeLessThan(4.0);
         });
-    })->with('pooledAndStandalone');
+    })->with('servers that never answer')->with('pooledAndStandalone');
 });
 
 describe('extension versions', function (): void {
@@ -184,16 +208,28 @@ describe('extension versions', function (): void {
         expect($connect)->toThrow(ConfigurationException::class, 'The oracledb extension is not loaded. Install it with `pie install openrajska/php-oracledb-ext`, then check it is enabled for this SAPI');
     });
 
-    it('refuses an extension outside the range naming both versions, the range and the upgrade command', function (string $version): void {
+    it('refuses an extension older than the range, telling you to upgrade the extension', function (string $version): void {
         $connect = fn (): Session => new ExtensionManager($version)->connect($this->config());
 
         expect($connect)->toThrow(function (ConfigurationException $exception) use ($version): void {
-            expect($exception->getMessage())->toMatch(
-                '/^oracledb ' . preg_quote($version, '/') . ' is loaded, but openrajska\/php-oracledb needs >= 0\.1\.0, < 0\.2\.0\. '
-                . 'Upgrade it with `pie install openrajska\/php-oracledb-ext:\^0\.1`\.$/',
+            expect($exception->getMessage())->toBe(
+                "oracledb {$version} is loaded, but openrajska/php-oracledb needs >= 0.1.0, < 0.2.0. "
+                . 'Upgrade the extension with `pie install openrajska/php-oracledb-ext:^0.1`.',
             );
         });
-    })->with('versionsOutsideTheRange');
+    })->with('versions below the range');
+
+    it('refuses an extension newer than the range, telling you to upgrade Core or install a compatible extension', function (string $version): void {
+        $connect = fn (): Session => new ExtensionManager($version)->connect($this->config());
+
+        expect($connect)->toThrow(function (ConfigurationException $exception) use ($version): void {
+            expect($exception->getMessage())->toBe(
+                "oracledb {$version} is loaded, but openrajska/php-oracledb needs >= 0.1.0, < 0.2.0. "
+                . 'Upgrade openrajska/php-oracledb to a release that supports it, '
+                . 'or install a compatible extension with `pie install openrajska/php-oracledb-ext:^0.1`.',
+            );
+        });
+    })->with('versions above the range');
 
     it('connects with an extension inside the range', function (string $version): void {
         $session = new ExtensionManager($version)->connect($this->config(standalone: true));
@@ -272,6 +308,7 @@ describe('tls', function (): void {
             dsn: variable('ORACLE_MTLS_CONNECT_STRING'),
             walletLocation: wallet('mtls-encrypted'),
             walletPassword: $walletPassword,
+            password: 'Pa55-' . bin2hex(random_bytes(6)),
             standalone: true,
         );
 

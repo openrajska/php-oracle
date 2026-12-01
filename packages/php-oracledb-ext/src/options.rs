@@ -22,6 +22,10 @@ const OPTION_KEYS: &[&str] = &[
     "keyCase",
 ];
 
+/// The largest `fetchSize`: a batch is held whole in memory, outside PHP's
+/// `memory_limit`.
+const MAX_FETCH_SIZE: u32 = 100_000;
+
 /// How a non-integral NUMBER reaches PHP.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum NumberMode {
@@ -67,7 +71,8 @@ pub enum KeyCase {
 /// and Lobs born of it keep alive with them.
 #[derive(Clone)]
 pub struct Options {
-    /// Commit with the execute: Core sets it outside an Explicit transaction.
+    /// Commit each successful call: Core sets it outside an Explicit
+    /// transaction.
     pub autocommit: bool,
     /// The Call timeout for every Round trip of the execute and of the
     /// Cursors born of it; `None` is no limit.
@@ -111,8 +116,12 @@ impl Options {
         let fetch_size = fields.int("fetchSize")?;
         let fetch_size = u32::try_from(fetch_size)
             .ok()
-            .filter(|n| *n >= 1)
-            .ok_or_else(|| Error::usage("'fetchSize' in $options must be at least 1."))?;
+            .filter(|n| (1..=MAX_FETCH_SIZE).contains(n))
+            .ok_or_else(|| {
+                Error::usage(format!(
+                    "'fetchSize' in $options must be between 1 and {MAX_FETCH_SIZE}."
+                ))
+            })?;
         Ok(Self {
             autocommit,
             timeout,
@@ -135,8 +144,7 @@ impl Options {
     }
 
     /// Under Autocommit, the statement commits in the execute's own Round
-    /// trip (C21), and a failed execute commits nothing. Every statement an
-    /// execute or an executeMany builds goes through it.
+    /// trip (C21), and a failed execute commits nothing.
     pub fn commit<'sql>(&self, builder: StatementBuilder<'sql>) -> StatementBuilder<'sql> {
         if self.autocommit {
             builder.autocommit()

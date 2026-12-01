@@ -11,6 +11,7 @@ use Rajska\Oracle\Database\Contracts\Driver\Locator;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
 use Rajska\Oracle\Database\Exceptions\QueryException;
 use Rajska\Oracle\Database\Exceptions\UniqueViolationException;
+use Rajska\Oracle\Database\Exceptions\UnsupportedException;
 use Rajska\Oracle\Database\Exceptions\UsageException;
 use Rajska\Oracle\Database\Statement\KeyCase;
 use Rajska\Oracle\Database\Statement\RowShape;
@@ -53,6 +54,24 @@ dataset('statementKinds', function () {
 });
 
 /**
+ * @return iterable<string, array{string}>
+ */
+dataset('statements that are not queries', function () {
+    yield 'DDL' => ['drop table statement_rows'];
+    yield 'DML' => ['insert into statement_rows (id) values (1)'];
+    yield 'anonymous block' => ['begin insert into statement_rows (id) values (1); end;'];
+});
+
+/**
+ * @return iterable<string, array{int}>
+ */
+dataset('fetch sizes out of range', function () {
+    yield 'zero' => [0];
+    yield 'one above the largest' => [100_001];
+    yield 'above the largest 32-bit count' => [5_000_000_000];
+});
+
+/**
  * @return iterable<string, array{RowShape, KeyCase, list<array<int|string, int>>}>
  */
 dataset('rowShapes', function () {
@@ -78,6 +97,7 @@ dataset('duplicateColumns', function () {
 dataset('usesAfterClose', function () {
     $options = TestCase::options();
     yield 'execute()' => [static fn (Session $c): Closure => static fn (): mixed => $c->execute('select 1 from dual', [], $options)];
+    yield 'query()' => [static fn (Session $c): Closure => static fn (): mixed => $c->query('select 1 from dual', [], $options)];
     yield 'executeMany()' => [static fn (Session $c): Closure => static fn (): mixed => $c->executeMany('insert into statement_rows (id) values (:id)', [['id' => 1]], $options)];
     yield 'commit()' => [static fn (Session $c): Closure => $c->commit(...)];
     yield 'rollback()' => [static fn (Session $c): Closure => $c->rollback(...)];
@@ -130,6 +150,24 @@ describe('running statements', function (): void {
             ->and($execution->implicitResults())->toBeEmpty()
             ->and($execution->warning())->toBeNull();
     })->with('statementKinds');
+
+    it('refuses a statement that is not a query without running it', function (string $sql): void {
+        $connection = $this->connect();
+
+        $query = fn () => $connection->query($sql, [], $this->options());
+
+        expect($query)->toThrow(UsageException::class, 'select() runs a query, and this statement is not one; run it with run().')
+            ->and(otherSession()->select('select count(*) from statement_rows')->value())->toBe(0);
+    })->with('statements that are not queries');
+
+    it('refuses a fetch size out of range without running the statement', function (int $fetchSize): void {
+        $connection = $this->connect();
+
+        $execute = fn () => $connection->execute('insert into statement_rows (id) values (1)', [], $this->options(fetchSize: $fetchSize));
+
+        expect($execute)->toThrow(UsageException::class, "'fetchSize' in \$options must be between 1 and 100000.")
+            ->and(otherSession()->select('select count(*) from statement_rows')->value())->toBe(0);
+    })->with('fetch sizes out of range');
 });
 
 describe('rows', function (): void {
@@ -158,6 +196,26 @@ describe('rows', function (): void {
         $rows = $this->rows($connection, 'select 1 as a, 2 as a from dual', options: $this->options(rowShape: RowShape::List));
 
         expect($rows)->toBe([[1, 2]]);
+    });
+
+    it('refuse every read after one that failed, repeating its error', function (): void {
+        schema()->run('create json collection table statement_docs');
+        schema()->run('insert into statement_docs values (\'{"name": "first"}\')');
+
+        $connection = $this->connect();
+        $cursor = $this->cursor(
+            $connection,
+            "select level n, case when level = 5 then (select data from statement_docs) else json('{}') end doc from dual connect by level <= 10",
+            options: $this->options(fetchSize: 3),
+        );
+        $cursor->fetchBatch();
+
+        $read = fn (): array => $cursor->fetchBatch();
+
+        $refused = 'This Cursor stopped at an error and cannot be read any further: A JSON value holds an OSON id';
+        expect($read)->toThrow(UnsupportedException::class, 'A JSON value holds an OSON id')
+            ->and($read)->toThrow(UsageException::class, $refused)
+            ->and($read)->toThrow(UsageException::class, $refused);
     });
 });
 

@@ -11,7 +11,7 @@ use ext_php_rs::exception::PhpResult;
 use ext_php_rs::flags::ClassFlags;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::{ZendClassObject, ZendHashTable};
-use oracledb::DbObjectType;
+use oracledb::{DbObjectType, ExecResult};
 
 use crate::array_dml;
 use crate::bind::{Binds, Matched, put};
@@ -349,180 +349,19 @@ impl NativeConnection {
         binds: &ZendHashTable,
         options: &ZendHashTable,
     ) -> PhpResult<ZBox<ZendHashTable>> {
-        self.state.run(|| {
-            let options = Options::read(options)?;
-            // Types are described here, outside the Session's lock: reading
-            // the binds may run PHP code.
-            let mut binds = Binds::read(binds, &|what, lookup| self.state.describe(what, lookup))?;
-            let mut implicit = Vec::new();
-            // `prefetch: false` builds a query whose execute fetches no row,
-            // outside the Statement cache.
-            let build = |session: &oracledb::Connection, prefetch: bool| {
-                let builder = options
-                    .commit(session.statement(sql)?)
-                    .fetch_array_size(options.fetch_size)
-                    // One row more than a batch: the server reports the end
-                    // of the rows only when asked for more than there are,
-                    // so a query of up to fetchSize rows costs one Round
-                    // trip. Every batch after it is still one Round trip.
-                    .prefetch_rows(if prefetch {
-                        options.fetch_size.saturating_add(1)
-                    } else {
-                        0
-                    })
-                    // LOB columns as locators: otherwise the crate redefines
-                    // them as LONG / LONG RAW and the describe loses the type.
-                    .fetch_lobs()
-                    // With their first characters or bytes, in the rows of the
-                    // statement and of the cursors it returns (fork patches
-                    // #74, #75).
-                    .lob_prefetch_size(lob::PREFETCH);
-                let builder = if prefetch {
-                    builder
-                } else {
-                    builder.exclude_from_cache()
-                };
-                Ok::<_, Error>(builder.build()?)
-            };
-            let prepare = |session: &oracledb::Connection| {
-                #[cfg(debug_assertions)]
-                if sql.starts_with(PANIC_HOOK) {
-                    panic!("injected through the test hook");
-                }
-                build(session, true)
-            };
-            let mut execute = |session: &oracledb::Connection,
-                               mut statement: oracledb::Statement,
-                               binds: &mut Binds,
-                               matched: Matched| {
-                let (is_plsql, is_dml) = (statement.is_plsql(), statement.is_dml());
-                let (query, mut result) = {
-                    // A block names each placeholder once: its values go in
-                    // their order, with none of the crate's name matching.
-                    let positional = if is_plsql {
-                        binds.in_order(&matched)
-                    } else {
-                        None
-                    };
-                    let named = if positional.is_none() {
-                        binds.named(&matched, statement.bind_names())
-                    } else {
-                        Vec::new()
-                    };
-                    let params: Vec<_> = named.iter().map(|(n, v)| (n.as_str(), *v)).collect();
-                    if let Some(values) = positional {
-                        (None, Some(statement.execute(&values)?))
-                    } else if statement.is_query() {
-                        let cursor = match statement.query_named(&params) {
-                            // The prefetched rows hold a value of a type the
-                            // crate cannot read (XMLTYPE): the whole response
-                            // was read, so the Session is fine. A column of a
-                            // later type is described normally and only
-                            // fetching it fails (spec #32 §6), so the query
-                            // runs again without prefetch, which describes
-                            // it; its first fetch then fails. One Round trip
-                            // more, only on this path.
-                            Err(e)
-                                if matches!(
-                                    e.kind(),
-                                    oracledb::ErrorKind::UnsupportedDbType(_)
-                                ) =>
-                            {
-                                build(session, false)?.query_named(&params)?
-                            }
-                            cursor => cursor?,
-                        };
-                        (Some(cursor), None)
-                    } else {
-                        (None, Some(statement.execute_named(&params)?))
-                    }
-                };
-                // The warning of this execute only: the Session's last
-                // warning (`last_warning()`) outlives it, across pooled
-                // Connections.
-                let warning = match (&query, &result) {
-                    (Some(cursor), _) => cursor.warning(),
-                    (_, Some(result)) => result.warning(),
-                    _ => None,
-                }
-                .map(str::to_owned);
-                // What the execute gave back may point at the temporary LOBs
-                // its binds were written into (an OUT parameter set to the
-                // IN one, a `select :c`): everything born of it keeps them.
-                let options = &options.keeping(binds.take_written(&self.state));
-                let (row_count, cursor, out_values) = match query {
-                    Some(cursor) => {
-                        let cursor = NativeCursor::new(
-                            Arc::clone(&self.state),
-                            cursor,
-                            options,
-                            Vec::new(),
-                        )?;
-                        (
-                            0,
-                            Some(cursor),
-                            binds.out_values(None, false, &self.state, options)?,
-                        )
-                    }
-                    None => {
-                        // The server counts 1 for a PL/SQL block; only DML
-                        // counts.
-                        let count = match &result {
-                            Some(result) if is_dml => result.rows_affected(),
-                            _ => 0,
-                        };
-                        let out_values =
-                            binds.out_values(result.as_mut(), is_plsql, &self.state, options)?;
-                        (count, None, out_values)
-                    }
-                };
-                // Each DBMS_SQL.RETURN_RESULT, in production order,
-                // described in this Round trip; rows come on first fetch.
-                // Registered like any Cursor, so Release drops them.
-                if let Some(result) = result.as_mut() {
-                    for result in result.implicit_results() {
-                        implicit.push(NativeCursor::new(
-                            Arc::clone(&self.state),
-                            result,
-                            options,
-                            Vec::new(),
-                        )?);
-                    }
-                }
-                Ok((row_count, cursor, warning, out_values))
-            };
-            let (row_count, cursor, warning, out_values) =
-                self.state.timed(options.timeout, || {
-                    // Building parses the SQL on the client: no Round trip.
-                    let statement = self.state.with(prepare)?;
-                    // Every check that needs no Round trip, before the LOB
-                    // writes, which do.
-                    let matched = binds.matched(statement.bind_names())?;
-                    binds.write_lobs(&self.state)?;
-                    self.state
-                        .with(|session| execute(session, statement, &mut binds, matched))
-                })?;
+        self.run_statement(sql, binds, options, false)
+    }
 
-            let mut result = ZendHashTable::with_capacity(5);
-            let put = |e: ext_php_rs::error::Error| Error::unsupported(e.to_string());
-            result
-                .insert("rowCount", i64::try_from(row_count).unwrap_or(i64::MAX))
-                .map_err(put)?;
-            match cursor {
-                Some(cursor) => result
-                    .insert("cursor", ZendClassObject::new(cursor))
-                    .map_err(put)?,
-                None => result.insert("cursor", ()).map_err(put)?,
-            }
-            result.insert("outValues", out_values).map_err(put)?;
-            let mut results = ZendHashTable::new();
-            for cursor in implicit {
-                results.push(ZendClassObject::new(cursor)).map_err(put)?;
-            }
-            result.insert("implicitResults", results).map_err(put)?;
-            result.insert("warning", warning.as_deref()).map_err(put)?;
-            Ok(result)
-        })
+    /// Runs a query, as `execute()` does. Any other statement is refused
+    /// once parsed, before it runs.
+    #[php(sensitive(binds))]
+    pub fn query(
+        &self,
+        sql: &str,
+        binds: &ZendHashTable,
+        options: &ZendHashTable,
+    ) -> PhpResult<ZBox<ZendHashTable>> {
+        self.run_statement(sql, binds, options, true)
     }
 
     /// Runs one DML statement or PL/SQL block once per row of binds, every
@@ -588,6 +427,250 @@ impl NativeConnection {
         run(|| {
             self.state.release();
             Ok(())
+        })
+    }
+}
+
+/// Rolls back the work of a call under Autocommit whose commit was put off,
+/// then gives back `e`. A Session already lost has nothing to undo.
+fn undo(session: &oracledb::Connection, e: Error) -> Error {
+    if e.is_connection_lost() {
+        return e;
+    }
+    match session.rollback() {
+        Ok(()) => e,
+        // The work may still be there: that failure is the one to report.
+        Err(failure) => failure.into(),
+    }
+}
+
+impl NativeConnection {
+    fn run_statement(
+        &self,
+        sql: &str,
+        binds: &ZendHashTable,
+        options: &ZendHashTable,
+        query_only: bool,
+    ) -> PhpResult<ZBox<ZendHashTable>> {
+        self.state.run(|| {
+            let options = Options::read(options)?;
+            // Types are described here, outside the Session's lock: reading
+            // the binds may run PHP code.
+            let mut binds = Binds::read(binds, &|what, lookup| self.state.describe(what, lookup))?;
+            let mut implicit = Vec::new();
+            // `prefetch: false` builds a query whose execute fetches no row,
+            // outside the Statement cache.
+            let build = |session: &oracledb::Connection, prefetch: bool, commit: bool| {
+                let builder = session.statement(sql)?;
+                let builder = if commit { options.commit(builder) } else { builder };
+                let builder = builder
+                    .fetch_array_size(options.fetch_size)
+                    // One row more than a batch: the server reports the end
+                    // of the rows only when asked for more than there are,
+                    // so a query of up to fetchSize rows costs one Round
+                    // trip. Every batch after it is still one Round trip.
+                    .prefetch_rows(if prefetch {
+                        options.fetch_size.saturating_add(1)
+                    } else {
+                        0
+                    })
+                    // LOB columns as locators: otherwise the crate redefines
+                    // them as LONG / LONG RAW and the describe loses the type.
+                    .fetch_lobs()
+                    // With their first characters or bytes, in the rows of the
+                    // statement and of the cursors it returns (fork patches
+                    // #74, #75).
+                    .lob_prefetch_size(lob::PREFETCH);
+                let builder = if prefetch {
+                    builder
+                } else {
+                    builder.exclude_from_cache()
+                };
+                Ok::<_, Error>(builder.build()?)
+            };
+            let prepare = |session: &oracledb::Connection, commit: bool| {
+                #[cfg(debug_assertions)]
+                if sql.starts_with(PANIC_HOOK) {
+                    panic!("injected through the test hook");
+                }
+                build(session, true, commit)
+            };
+            let execute = |session: &oracledb::Connection,
+                           mut statement: oracledb::Statement,
+                           binds: &Binds,
+                           matched: Matched| {
+                let is_plsql = statement.is_plsql();
+                let (query, result) = {
+                    // A block names each placeholder once: its values go in
+                    // their order, with none of the crate's name matching.
+                    let positional = if is_plsql {
+                        binds.in_order(&matched)
+                    } else {
+                        None
+                    };
+                    let named = if positional.is_none() {
+                        binds.named(&matched, statement.bind_names())
+                    } else {
+                        Vec::new()
+                    };
+                    let params: Vec<_> = named.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+                    if let Some(values) = positional {
+                        (None, Some(statement.execute(&values)?))
+                    } else if statement.is_query() {
+                        let cursor = match statement.query_named(&params) {
+                            // The prefetched rows hold a value of a type the
+                            // crate cannot read (XMLTYPE): the whole response
+                            // was read, so the Session is fine. A column of a
+                            // later type is described normally and only
+                            // fetching it fails (spec #32 §6), so the query
+                            // runs again without prefetch, which describes
+                            // it; its first fetch then fails. One Round trip
+                            // more, only on this path.
+                            Err(e)
+                                if matches!(
+                                    e.kind(),
+                                    oracledb::ErrorKind::UnsupportedDbType(_)
+                                ) =>
+                            {
+                                build(session, false, true)?.query_named(&params)?
+                            }
+                            cursor => cursor?,
+                        };
+                        (Some(cursor), None)
+                    } else {
+                        (None, Some(statement.execute_named(&params)?))
+                    }
+                };
+                // The warning of this execute only: the Session's last
+                // warning (`last_warning()`) outlives it, across pooled
+                // Connections.
+                let warning = match (&query, &result) {
+                    (Some(cursor), _) => cursor.warning(),
+                    (_, Some(result)) => result.warning(),
+                    _ => None,
+                }
+                .map(str::to_owned);
+                Ok::<_, Error>((query, result, warning))
+            };
+            // What the execute gave back, read for PHP: it can still fail
+            // after the execute's Round trip.
+            let mut read = |binds: &mut Binds,
+                            query: Option<oracledb::Cursor>,
+                            mut result: Option<ExecResult>,
+                            is_plsql: bool,
+                            is_dml: bool| {
+                // What the execute gave back may point at the temporary LOBs
+                // its binds were written into (an OUT parameter set to the
+                // IN one, a `select :c`): everything born of it keeps them.
+                let options = &options.keeping(binds.take_written(&self.state));
+                let (row_count, cursor, out_values) = match query {
+                    Some(cursor) => {
+                        let cursor = NativeCursor::new(
+                            Arc::clone(&self.state),
+                            cursor,
+                            options,
+                            Vec::new(),
+                        )?;
+                        (
+                            0,
+                            Some(cursor),
+                            binds.out_values(None, false, &self.state, options)?,
+                        )
+                    }
+                    None => {
+                        // The server counts 1 for a PL/SQL block; only DML
+                        // counts.
+                        let count = match &result {
+                            Some(result) if is_dml => result.rows_affected(),
+                            _ => 0,
+                        };
+                        let out_values =
+                            binds.out_values(result.as_mut(), is_plsql, &self.state, options)?;
+                        (count, None, out_values)
+                    }
+                };
+                // Each DBMS_SQL.RETURN_RESULT, in production order,
+                // described in this Round trip; rows come on first fetch.
+                // Registered like any Cursor, so Release drops them.
+                if let Some(result) = result.as_mut() {
+                    for result in result.implicit_results() {
+                        implicit.push(NativeCursor::new(
+                            Arc::clone(&self.state),
+                            result,
+                            options,
+                            Vec::new(),
+                        )?);
+                    }
+                }
+                Ok::<_, Error>((row_count, cursor, out_values))
+            };
+            let (row_count, cursor, warning, out_values) =
+                self.state.timed(options.timeout, || {
+                    // Building parses the SQL on the client: no Round trip.
+                    let mut statement = self.state.with(|session| prepare(session, true))?;
+                    if query_only && !statement.is_query() {
+                        return Err(Error::usage(
+                            "select() runs a query, and this statement is not one; run it with run().",
+                        ));
+                    }
+                    let (is_plsql, is_dml) = (statement.is_plsql(), statement.is_dml());
+                    // A block (its Implicit results) and OUT values are read
+                    // after the execute, and reading them can fail: under
+                    // Autocommit such a statement runs without the commit,
+                    // which follows once they were read (one Round trip
+                    // more), so a failed call never commits.
+                    let commit_after =
+                        options.autocommit && !statement.is_query() && (is_plsql || binds.has_out());
+                    if commit_after {
+                        drop(statement);
+                        statement = self.state.with(|session| prepare(session, false))?;
+                    }
+                    // Every check that needs no Round trip, before the LOB
+                    // writes, which do.
+                    let matched = binds.matched(statement.bind_names())?;
+                    binds.write_lobs(&self.state)?;
+                    self.state.with(|session| {
+                        let outcome = execute(session, statement, &binds, matched).and_then(
+                            |(query, result, warning)| {
+                                let (row_count, cursor, out_values) =
+                                    read(&mut binds, query, result, is_plsql, is_dml)?;
+                                Ok((row_count, cursor, warning, out_values))
+                            },
+                        );
+                        if !commit_after {
+                            return outcome;
+                        }
+                        // The crate may fail decoding a response whose
+                        // statement ran (an OSON id it cannot read): from
+                        // the execute on, a failure rolls back.
+                        outcome
+                            .and_then(|values| {
+                                session.commit()?;
+                                Ok(values)
+                            })
+                            .map_err(|e| undo(session, e))
+                    })
+                })?;
+
+            let mut result = ZendHashTable::with_capacity(5);
+            let put = |e: ext_php_rs::error::Error| Error::unsupported(e.to_string());
+            result
+                .insert("rowCount", i64::try_from(row_count).unwrap_or(i64::MAX))
+                .map_err(put)?;
+            match cursor {
+                Some(cursor) => result
+                    .insert("cursor", ZendClassObject::new(cursor))
+                    .map_err(put)?,
+                None => result.insert("cursor", ()).map_err(put)?,
+            }
+            result.insert("outValues", out_values).map_err(put)?;
+            let mut results = ZendHashTable::new();
+            for cursor in implicit {
+                results.push(ZendClassObject::new(cursor)).map_err(put)?;
+            }
+            result.insert("implicitResults", results).map_err(put)?;
+            result.insert("warning", warning.as_deref()).map_err(put)?;
+            Ok(result)
         })
     }
 }

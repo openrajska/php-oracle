@@ -169,14 +169,14 @@ impl Error {
         }
     }
 
-    /// The transport connect ran out of `connectTimeout` (ms).
+    /// The logon (TCP connect included) ran out of `connectTimeout` (ms).
     pub fn connect_timeout(milliseconds: i64) -> Self {
         Self {
             code: 12170,
             ..Self::new(
                 Kind::Connection,
                 format!(
-                    "ORA-12170: Cannot connect. The connectTimeout of {milliseconds} ms went by before the transport connected."
+                    "ORA-12170: Cannot connect. The connectTimeout of {milliseconds} ms went by before the Session logged on."
                 ),
             )
         }

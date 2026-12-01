@@ -144,17 +144,23 @@ final class ExtensionManager implements Manager
                 . 'then check it is enabled for this SAPI (`php --ri oracledb`; CLI and FPM read different php.ini files).';
         }
 
+        $tooOld = version_compare($version, self::MINIMUM, '<');
         // '-dev' sorts below any pre-release: a beta of BREAKING is outside too.
-        if (version_compare($version, self::MINIMUM, '>=') && version_compare($version, self::BREAKING . '-dev', '<')) {
+        $tooNew = version_compare($version, self::BREAKING . '-dev', '>=');
+        if (! $tooOld && ! $tooNew) {
             return '';
         }
 
+        $installCommand = \sprintf('`pie install openrajska/php-oracledb-ext:%s`', self::CONSTRAINT);
+
         return \sprintf(
-            'oracledb %s is loaded, but openrajska/php-oracledb needs >= %s, < %s. Upgrade it with `pie install openrajska/php-oracledb-ext:%s`.',
+            'oracledb %s is loaded, but openrajska/php-oracledb needs >= %s, < %s. %s.',
             $version,
             self::MINIMUM,
             self::BREAKING,
-            self::CONSTRAINT,
+            $tooOld
+                ? "Upgrade the extension with {$installCommand}"
+                : "Upgrade openrajska/php-oracledb to a release that supports it, or install a compatible extension with {$installCommand}",
         );
     }
 

@@ -170,7 +170,7 @@ describe('fetch size', function (): void {
         $sizes = [];
 
         $trips = roundTrips($sid, function () use ($open, $connection, &$sizes): void {
-            $cursor = $open($connection, $this->options(fetchSize: 10));
+            $cursor = $open($connection, $this->options(fetchSize: 10, autocommit: false));
             assert($cursor instanceof Cursor);
             while (($batch = $cursor->fetchBatch()) !== []) {
                 $sizes[] = \count($batch);

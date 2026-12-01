@@ -20,8 +20,8 @@ use Rajska\Oracle\Database\Statement\OutValue;
  * type. Each terminal runs the Call and returns the value mapped as an OUT
  * value of that type (see `ValueMapping`); NULL gives `null`.
  *
- * A function that also has OUT parameters is called through `run()` with a
- * hand-written block.
+ * It refuses an OUT or IN OUT bind: a function that also has OUT parameters
+ * is called through `run()` with a hand-written block.
  */
 final readonly class PendingFunction
 {

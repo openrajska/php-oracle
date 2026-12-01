@@ -22,6 +22,14 @@ interface Session
     public function execute(string $sql, #[SensitiveParameter] array $binds, Options $options): Response;
 
     /**
+     * `execute()` for a query. Any other statement throws `UsageException`
+     * before it runs.
+     *
+     * @param array<string, mixed> $binds keyed by placeholder name, without ':'
+     */
+    public function query(string $sql, #[SensitiveParameter] array $binds, Options $options): Response;
+
+    /**
      * @param list<array<string, mixed>> $rows one array of binds per row
      */
     public function executeMany(string $sql, #[SensitiveParameter] array $rows, Options $options): ArrayDml;
