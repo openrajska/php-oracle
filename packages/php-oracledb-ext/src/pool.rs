@@ -9,8 +9,9 @@
 //!   sockets belong to the parent): it forgets it and creates its own.
 //! - MSHUTDOWN closes every Pool of this process and joins its manager
 //!   thread, so no thread runs code of an unloaded library (FrankenPHP
-//!   reloads the module in the same process). A Pool that fails to close is
-//!   logged and leaked.
+//!   reloads the module in the same process). The Pools close side by side,
+//!   each Session logging off within its Pool's `connectTimeout`. A Pool
+//!   that fails to close is logged and leaked.
 //! - The crate's `acquire()` waits forever at the ceiling (C13), so a timed
 //!   counting gate with `maxConnections` permits sits in front of it.
 //! - `min` and `increment` are 1 (C12); a Session idle for 60 s or more is
@@ -522,36 +523,59 @@ impl Registry {
         Ok(pool)
     }
 
-    /// Closes every Pool this process created, joining its manager thread,
-    /// and forgets inherited ones. A Pool that cannot close (a Session still
+    /// Starts closing every Pool this process created, then joins every
+    /// manager thread, and forgets inherited ones. The Pools close side by
+    /// side, so this takes about one `connectTimeout` even on a database
+    /// that stopped answering. A Pool that cannot close (a Session still
     /// out) is reported to `log` and leaked.
     pub fn shutdown(&self, log: &mut dyn FnMut(String)) {
         let pid = std::process::id();
         lock(&self.last).take();
         let entries = std::mem::take(&mut *lock(&self.entries));
+        let mut closing = Vec::new();
         for (key, entry) in entries {
             if entry.pid != pid {
                 std::mem::forget(entry);
                 continue;
             }
-            match Arc::try_unwrap(entry.pool) {
-                Ok(mut shared) => {
-                    if let Err(e) = shared.pool.close() {
-                        log(format!(
-                            "oracledb: could not close the Pool for {}@{}, leaking it: {e}",
-                            key.user, key.dsn
-                        ));
-                        std::mem::forget(shared);
-                    }
-                }
-                Err(shared) => {
-                    log(format!(
-                        "oracledb: could not close the Pool for {}@{}, leaking it: a Session is still in use",
-                        key.user, key.dsn
-                    ));
-                    std::mem::forget(shared);
-                }
-            }
+            closing.extend(close(&key, entry.pool, log));
+        }
+        for handle in closing {
+            handle.join();
+        }
+    }
+}
+
+/// Starts closing a Pool without waiting for it: its manager thread logs
+/// off its Sessions, each within the Pool's `connectTimeout`, and ends. A
+/// Pool that cannot close (a Session still out) is reported to `log` and
+/// leaked.
+fn close(
+    key: &PoolKey,
+    pool: Arc<SharedPool>,
+    log: &mut dyn FnMut(String),
+) -> Option<oracledb::PoolCloseHandle> {
+    let mut leak = |reason: &dyn std::fmt::Display| {
+        log(format!(
+            "oracledb: could not close the Pool for {}@{}, leaking it: {reason}",
+            key.user, key.dsn
+        ));
+    };
+    let mut shared = match Arc::try_unwrap(pool) {
+        Ok(shared) => shared,
+        Err(in_use) => {
+            leak(&"a Session is still in use");
+            std::mem::forget(in_use);
+            return None;
+        }
+    };
+    let connect_timeout = Duration::from_millis(shared.connect_timeout.unsigned_abs());
+    match shared.pool.close_in_background(connect_timeout) {
+        Ok(handle) => Some(handle),
+        Err(e) => {
+            leak(&e);
+            std::mem::forget(shared);
+            None
         }
     }
 }
@@ -579,7 +603,9 @@ mod tests {
     //! ORACLE_CONNECT_STRING, ORACLE_ADMIN_USER and ORACLE_ADMIN_PASSWORD.
 
     use std::collections::HashSet;
-    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::io::{Read, Write};
+    use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+    use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
     use std::sync::{Arc, Barrier, Mutex, MutexGuard};
     use std::thread;
     use std::time::{Duration, Instant};
@@ -770,6 +796,107 @@ mod tests {
             registry.shutdown(&mut |message| logged.push(message));
             with_pools && settles_at(before) && logged.is_empty()
         }));
+    }
+
+    /// MSHUTDOWN closes every Pool at once. With several Pools on a
+    /// database that stopped answering, it takes about one `connectTimeout`,
+    /// not one per Pool, and still leaves no Pool thread running.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn shutdown_with_pools_on_a_silent_database_takes_about_one_connect_timeout() {
+        let _one = one_at_a_time();
+        const POOLS: usize = 3;
+        const CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
+        let proxy = Proxy::start(&key().dsn);
+        assert!(in_child(|| {
+            let registry = Registry::default();
+            let before = threads();
+            for n in 0..POOLS {
+                let key = PoolKey {
+                    dsn: proxy.dsn.clone(),
+                    connect_timeout: CONNECT_TIMEOUT.as_millis() as i64 + n as i64,
+                    ..key()
+                };
+                let lease = registry.pool(&key.view()).unwrap().acquire().unwrap();
+                lease.session().ping().unwrap();
+            }
+            let with_pools = settles_at(before + POOLS);
+            proxy.silence();
+            let started = Instant::now();
+            let mut logged = Vec::new();
+            registry.shutdown(&mut |message| logged.push(message));
+            with_pools
+                && started.elapsed() < CONNECT_TIMEOUT * 2
+                && settles_at(before)
+                && logged.is_empty()
+        }));
+    }
+
+    /// A TCP proxy to the database that can go silent: it then stops passing
+    /// anything on, in either direction, while every connection stays open,
+    /// so the database looks like a server that stopped answering. It runs
+    /// in the test's process, so a forked child can use it, and the child
+    /// tells it to go silent through a second port.
+    struct Proxy {
+        /// The `dsn` of the database through the proxy.
+        dsn: String,
+        silence: SocketAddr,
+    }
+
+    impl Proxy {
+        fn start(dsn: &str) -> Self {
+            let (address, service) = dsn
+                .split_once('/')
+                .expect("ORACLE_CONNECT_STRING is host:port/service_name");
+            let database = address.to_socket_addrs().unwrap().next().unwrap();
+            let silent = Arc::new(AtomicBool::new(false));
+
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let dsn = format!("{}/{service}", listener.local_addr().unwrap());
+            let forwarding = Arc::clone(&silent);
+            thread::spawn(move || {
+                for client in listener.incoming().flatten() {
+                    let server = TcpStream::connect(database).unwrap();
+                    pump(
+                        client.try_clone().unwrap(),
+                        server.try_clone().unwrap(),
+                        &forwarding,
+                    );
+                    pump(server, client, &forwarding);
+                }
+            });
+
+            let control = TcpListener::bind("127.0.0.1:0").unwrap();
+            let silence = control.local_addr().unwrap();
+            thread::spawn(move || {
+                for mut request in control.incoming().flatten() {
+                    silent.store(true, Ordering::SeqCst);
+                    let _ = request.write_all(b"!");
+                }
+            });
+            Self { dsn, silence }
+        }
+
+        /// Returns once the proxy has gone silent.
+        fn silence(&self) {
+            let mut request = TcpStream::connect(self.silence).unwrap();
+            request.read_exact(&mut [0]).unwrap();
+        }
+    }
+
+    /// Passes on what `from` sends to `to` until either side closes,
+    /// dropping it instead once the proxy has gone silent.
+    fn pump(mut from: TcpStream, mut to: TcpStream, silent: &Arc<AtomicBool>) {
+        let silent = Arc::clone(silent);
+        thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            while let Ok(n @ 1..) = from.read(&mut buf) {
+                if !silent.load(Ordering::SeqCst) && to.write_all(&buf[..n]).is_err() {
+                    break;
+                }
+            }
+            let _ = to.shutdown(Shutdown::Both);
+        });
     }
 
     /// A Pool that cannot close at MSHUTDOWN (a Session still out) is logged
