@@ -7,6 +7,7 @@ namespace Rajska\Oracle\Database\Tests\Functional\Connection\TransactionTest;
 use Closure;
 use DomainException;
 use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Exceptions\ConnectionException;
 use Rajska\Oracle\Database\Exceptions\ConnectionLostException;
 use Rajska\Oracle\Database\Exceptions\QueryException;
 use Rajska\Oracle\Database\Exceptions\UsageException;
@@ -378,6 +379,21 @@ describe('refused commits', function (): void {
 
         expect(committed(otherSession()))->toBe([3]);
     })->with('refusedCommits');
+});
+
+describe('a session lost in a transaction', function (): void {
+    it('is not reported as a failure to connect', function (): void {
+        $connection = $this->connect();
+        $connection->begin();
+        $connection->run('insert into tx_rows (id) values (1)');
+        kill($this->sid($connection));
+
+        $insert = fn (): Execution => $connection->run('insert into tx_rows (id) values (2)');
+
+        expect($insert)->toThrow(function (ConnectionLostException $lost): void {
+            expect($lost)->not->toBeInstanceOf(ConnectionException::class);
+        });
+    });
 });
 
 describe('closing the connection', function (): void {

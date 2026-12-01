@@ -10,8 +10,8 @@ OracleException (interface)                     sql(), call()
 │  ├─ UniqueViolationException                  ORA-00001
 │  └─ ArrayDmlFailedException                   rows(): the failing rows of runMany()
 ├─ ConnectionException     RuntimeException     no Session obtained (wrong password, unreachable host)
-│  ├─ PoolExhaustedException                    acquireTimeout expired
-│  └─ ConnectionLostException                   a Broken Connection
+│  └─ PoolExhaustedException                    acquireTimeout expired
+├─ ConnectionLostException RuntimeException     a Broken Connection
 ├─ TimeoutException        RuntimeException     the Call timeout
 ├─ UnsupportedException    RuntimeException     a feature not supported yet
 ├─ ConfigurationException  LogicException       a rejected dsn or wallet, an invalid config, the extension missing or incompatible
@@ -80,6 +80,10 @@ It never returns wrong data instead.
   carries the original code and message; every later call throws again with
   the same code and `Connection is broken: <message>`. Take a new Connection;
   this one never recovers. See [Broken Connections](sessions.md#broken-connections).
+  It is not a `ConnectionException`: the Session was lost while in use, so
+  work may have run and a commit in flight may or may not have landed. A
+  `catch (ConnectionException)` that retries a failed connect never retries
+  half a unit of work.
 - `TimeoutException`: the [Call timeout](connecting.md#timeouts) passed. The
   Connection survives when the server stopped the call; when it did not, the
   message says the Session is lost and the Connection is Broken.
