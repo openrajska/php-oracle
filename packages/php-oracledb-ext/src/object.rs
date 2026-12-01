@@ -34,7 +34,7 @@ use oracledb::{
 use crate::bind::{MAX_VARCHAR2, exact};
 use crate::error::{self, Error};
 use crate::options::{KeyCase, Options};
-use crate::pool::SessionNotes;
+use crate::pool::TypeNotes;
 use crate::temporal::{self, Temporal};
 use crate::value::{number_value, set_string, widen};
 
@@ -193,11 +193,11 @@ pub fn lookup_name(what: &Path<'_>, name: &str) -> Result<String, Error> {
 ///
 /// The crate takes an Associative array indexed by strings (`INDEX BY
 /// VARCHAR2`) for a nested table, losing its keys, so a packaged Collection
-/// type is checked in the dictionary once per Session (`notes`) and that
+/// type is checked in the dictionary once per Pool (`notes`) and that
 /// one is refused.
 pub fn describe(
     session: &oracledb::Connection,
-    notes: &SessionNotes,
+    notes: &TypeNotes,
     what: &Path<'_>,
     lookup: &str,
 ) -> Result<Arc<DbObjectType>, Error> {

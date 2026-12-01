@@ -41,6 +41,12 @@ Anything else has no binary:
 Installing in CI or a Docker build needs a few more things; see
 [Installing the extension in CI](https://github.com/openrajska/php-oracle/blob/main/packages/php-oracledb/docs/testing.md#installing-the-extension-in-ci).
 
+## Configuration
+
+| INI setting | Default | Meaning |
+|---|---|---|
+| `oracledb.pool_idle_timeout` | `600` | Seconds a Pool can go unused (no Session on loan, no `connect()`, no Release) before a later `connect()` closes it. `0` keeps every Pool until the process ends. A negative value raises a warning and keeps `600`; a value that is not a number raises a warning and counts as `0`, as in PHP's own integer settings. Set in php.ini or with `-d`, not at runtime. |
+
 ## Verifying a binary
 
 Each binary carries a build provenance attestation, stored in the monorepo
