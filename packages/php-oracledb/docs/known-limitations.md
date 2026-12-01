@@ -17,9 +17,14 @@ server error, unless this page says otherwise.
   the next `connect()` uses a separate Pool for the new zone; Connections
   already open keep theirs. An application that switches zones per request
   gets one Pool per zone, each with its own `maxConnections`, so a process
-  can hold up to `maxConnections` Sessions per zone it has seen. TIMESTAMP
+  can hold up to `maxConnections` Sessions per zone it has used within
+  `oracledb.pool_idle_timeout` (600 s by default). TIMESTAMP
   WITH LOCAL TIME ZONE values are converted with PHP's default zone at fetch
   time.
+- An idle Pool is closed only by a later `connect()`, at most once a minute:
+  a process that stops connecting keeps its Pools until it ends. Inside a
+  Pool still in use, idle Sessions are never closed; it keeps as many as it
+  ever needed at once.
 - DRCP gives no gain under PHP-FPM yet: the client does not release the DRCP
   server between uses, so each worker's idle Sessions keep theirs.
 - An unreachable host fails after `connectTimeout` plus about one second.

@@ -15,12 +15,27 @@ ZTS build share it).
   same request fails instead of deadlocking.
 - **A Session idle for 60 s or more is pinged** when handed out, and replaced
   if the ping fails.
+- **A Pool nobody uses is closed**: with no Session on loan and no
+  `connect()` for `oracledb.pool_idle_timeout` seconds (600 by default), a
+  later `connect()` closes it, without waiting for its Sessions to log off.
+  A `connect()` with its key then creates a new Pool. `0` keeps every Pool
+  until the process ends.
 
 `maxConnections` is per process: 20 FPM workers with the default can open up
 to 320 Sessions. Size it, and the database's `processes` / `sessions`, together.
 It is per Pool too, and PHP's default time zone is part of the Pool key: a
 process that switches zones per request has one Pool, and up to
 `maxConnections` Sessions, per zone ([details](connecting.md#the-pool-key)).
+
+`oracledb.pool_idle_timeout` is an INI setting of the Extension, set in
+php.ini (or with `-d`), not at runtime. The check runs inside `connect()`,
+at most once a minute, so a process that gets no `connect()` closes nothing;
+under PHP-FPM, `pm.max_requests` bounds that.
+
+```ini
+; Close a Pool after 5 minutes unused (default 600; 0 never closes one)
+oracledb.pool_idle_timeout = 300
+```
 
 ## Release
 
