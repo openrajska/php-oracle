@@ -6,7 +6,8 @@
 //!   MINIT: FPM forks its workers after MINIT.
 //! - Every lookup checks the PID. A forked child never touches the Pool it
 //!   inherited (its manager thread does not exist in the child, and its
-//!   sockets belong to the parent): it forgets it and creates its own.
+//!   sockets belong to the parent): it forgets it and creates its own. A
+//!   Lease the child inherited ends no loan either (see [`Lease`]).
 //! - A Pool with no Session on loan, and no `connect()` or end of a loan
 //!   for `oracledb.pool_idle_timeout` seconds, is closed by a later
 //!   `connect()`, which never waits for it: its manager thread logs off its
@@ -248,11 +249,19 @@ impl std::fmt::Debug for PoolKey {
 /// A Session on loan to one Connection. Dropping it ends the loan: a pooled
 /// Session goes back to its Pool (then its permit frees), a standalone one
 /// logs off.
+///
+/// A forked child holds copies of its parent's Leases, whose Sessions run
+/// over the parent's sockets. Only the process that acquired a Session ends
+/// its loan: in any other, a Lease is leaked, with nothing sent to the
+/// server, and so is its permit, which may hold the last reference to the
+/// parent's Pool.
 pub struct Lease {
     // Ended in Drop, before `permit` frees.
     session: Option<oracledb::Connection>,
     permit: Option<Permit>,
     notes: Arc<TypeNotes>,
+    /// The process that acquired the Session.
+    pid: u32,
 }
 
 /// What the Extension learns about the database's types while using a
@@ -268,6 +277,21 @@ pub struct TypeNotes {
 }
 
 impl Lease {
+    fn new(session: oracledb::Connection, permit: Option<Permit>, notes: Arc<TypeNotes>) -> Self {
+        Self {
+            session: Some(session),
+            permit,
+            notes,
+            pid: std::process::id(),
+        }
+    }
+
+    /// Whether another process acquired the Session: a forked child's copy
+    /// of its parent's Lease.
+    pub fn is_inherited(&self) -> bool {
+        self.pid != std::process::id()
+    }
+
     pub fn notes(&self) -> &TypeNotes {
         &self.notes
     }
@@ -286,7 +310,11 @@ impl Lease {
     /// transport is still open (a panic, ORA-00028 from a kill without
     /// `immediate`, ORA-00600): the Pool's manager logs it off and the Pool
     /// can open another one in its place. The permit then frees as usual.
+    /// An inherited Lease is leaked, as in Drop.
     pub fn discard(mut self) {
+        if self.is_inherited() {
+            return;
+        }
         if let Some(mut session) = self.session.take() {
             let _ = session.close_and_drop();
         }
@@ -295,6 +323,11 @@ impl Lease {
 
 impl Drop for Lease {
     fn drop(&mut self) {
+        if self.is_inherited() {
+            std::mem::forget(self.session.take());
+            std::mem::forget(self.permit.take());
+            return;
+        }
         if let Some(mut session) = self.session.take() {
             // A Session that fails to go back or log off is gone either way.
             let _ = session.close();
@@ -322,11 +355,7 @@ fn connect_standalone(key: &PoolKey) -> Result<Lease, Error> {
     session
         .execute(SESSION_SETUP, &[])
         .map_err(Error::connect)?;
-    Ok(Lease {
-        session: Some(session),
-        permit: None,
-        notes: Arc::default(),
-    })
+    Ok(Lease::new(session, None, Arc::default()))
 }
 
 /// One Pool of the registry, with the gate in front of it.
@@ -377,11 +406,7 @@ impl SharedPool {
             }
             _ => Error::connect(e),
         })?;
-        Ok(Lease {
-            session: Some(session),
-            permit: Some(permit),
-            notes: Arc::clone(&self.notes),
-        })
+        Ok(Lease::new(session, Some(permit), Arc::clone(&self.notes)))
     }
 
     /// Waits up to `acquireTimeout` for one of the `maxConnections` permits.
@@ -778,7 +803,8 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use super::{Lease, PoolKey, Registry};
+    use super::{Lease, PoolKey, Registry, SharedPool, connect_standalone, lock};
+    use crate::connection::ConnState;
 
     /// A key of its own per call, so no two tests share a Pool.
     fn key() -> PoolKey {
@@ -867,8 +893,8 @@ mod tests {
     }
 
     /// Runs `check` in a forked child and tells whether it returned true
-    /// within 60 s. The child leaves with `_exit`, so it never drops what it
-    /// inherited.
+    /// within 60 s. The child leaves with `_exit`, so it drops nothing it
+    /// inherited unless `check` does.
     #[cfg(unix)]
     fn in_child(check: impl FnOnce() -> bool) -> bool {
         // SAFETY: the child runs only `check`, then `_exit`s.
@@ -958,6 +984,92 @@ mod tests {
         let lease = registry.pool(&key.view()).unwrap().acquire().unwrap();
         assert_eq!(id(&lease), parent_session);
         lease.session().ping().unwrap();
+    }
+
+    /// A forked child that frees the pooled Connection it inherited neither
+    /// rolls back the parent's transaction nor returns its Session to the
+    /// Pool, nor closes the Pool when that Connection holds its last
+    /// reference.
+    #[test]
+    #[cfg(unix)]
+    fn a_forked_child_freeing_an_inherited_pooled_connection_leaves_its_session_alone() {
+        let _one = one_at_a_time();
+        let mut pool = Some(Arc::new(SharedPool::create(&key()).unwrap()));
+        let lease = pool.as_ref().unwrap().acquire().unwrap();
+
+        assert_the_parent_keeps_its_session_when_a_child_frees_it(lease, || drop(pool.take()));
+    }
+
+    /// A forked child that frees the Standalone Connection it inherited
+    /// neither rolls back the parent's transaction nor logs off its Session.
+    #[test]
+    #[cfg(unix)]
+    fn a_forked_child_freeing_an_inherited_standalone_connection_leaves_its_session_alone() {
+        let _one = one_at_a_time();
+        let lease = connect_standalone(&key()).unwrap();
+
+        assert_the_parent_keeps_its_session_when_a_child_frees_it(lease, || {});
+    }
+
+    /// The parent holds an uncommitted row and an open Cursor on `lease`,
+    /// then forks. The child frees what `frees_first` frees, then its copies
+    /// of the Cursor and the Connection, as PHP does when it ends. The
+    /// parent still reads the whole Cursor, and another Session sees the row
+    /// once the parent commits.
+    #[cfg(unix)]
+    fn assert_the_parent_keeps_its_session_when_a_child_frees_it(
+        lease: Lease,
+        frees_first: impl FnOnce(),
+    ) {
+        let other = connect_standalone(&key()).unwrap();
+        other
+            .session()
+            .execute("drop table if exists fork_release", &[])
+            .unwrap();
+        other
+            .session()
+            .execute("create table fork_release (n number)", &[])
+            .unwrap();
+        let session = lease.session();
+        session
+            .execute("insert into fork_release values (1)", &[])
+            .unwrap();
+        let rows = session
+            .statement("select level from dual connect by level <= 10")
+            .unwrap()
+            .fetch_array_size(2)
+            .prefetch_rows(2)
+            .build()
+            .unwrap()
+            .query(&[])
+            .unwrap();
+        let state = Arc::new(ConnState::new(lease, None));
+        let mut cursor = Some(state.register(rows));
+        let mut connection = Some(state);
+
+        assert!(in_child(|| {
+            frees_first();
+            drop(cursor.take());
+            drop(connection.take());
+            true
+        }));
+
+        let cursor = cursor.unwrap();
+        let read = lock(&cursor).as_mut().unwrap().map(Result::unwrap).count();
+        assert_eq!(read, 10);
+        let connection = connection.unwrap();
+        connection.with(|session| Ok(session.commit()?)).unwrap();
+        let committed: i64 = other
+            .session()
+            .query_row("select count(*) from fork_release", &[])
+            .unwrap()
+            .get(0)
+            .unwrap();
+        assert_eq!(committed, 1);
+        other
+            .session()
+            .execute("drop table fork_release", &[])
+            .unwrap();
     }
 
     /// Under ZTS every thread shares the process's Pool, and the Pool grows

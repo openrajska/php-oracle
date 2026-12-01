@@ -84,7 +84,7 @@ struct Broken {
 }
 
 impl ConnState {
-    fn new(lease: Lease, call_timeout: Option<Duration>) -> Self {
+    pub fn new(lease: Lease, call_timeout: Option<Duration>) -> Self {
         Self {
             inner: Mutex::new(Inner {
                 lease: Some(lease),
@@ -256,6 +256,10 @@ impl ConnState {
         let lobs = std::mem::take(&mut *lock(&self.lobs));
         for lob in lobs.iter().filter_map(Weak::upgrade) {
             let _ = catch_unwind(AssertUnwindSafe(|| lock(&lob).take()));
+        }
+        // The transaction is the parent's: the Lease leaks without a word.
+        if lease.is_inherited() {
+            return;
         }
         // A Broken Session is rolled back too, then dropped from its Pool.
         // Otherwise the server's own report decides (TTC end-of-call
