@@ -174,9 +174,11 @@ foreach ($customers as $customer) {
 }
 ```
 
-A nested Cursor stays readable after its parent was read, until the parent's
-explicit `close()`. A REF CURSOR the procedure never opened fails on its first
-read (ORA-01001). A cursor cannot be passed as IN yet.
+A nested Cursor stays readable after its parent was read, with `all()`,
+`foreach`, `first()` or `value()`, until the parent's explicit `close()`. A
+nested Cursor that `first()` or `value()` returns keeps the parent's server
+cursor open until the parent and the nested Cursors of that row are destroyed.
+A REF CURSOR the procedure never opened fails on its first read (ORA-01001). A cursor cannot be passed as IN yet.
 
 ## Implicit results
 

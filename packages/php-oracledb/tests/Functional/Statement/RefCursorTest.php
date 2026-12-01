@@ -125,6 +125,35 @@ dataset('cursorGetterMistakes', function () {
     ];
 });
 
+/**
+ * A one-row read of a query whose row holds a nested Cursor of three rows,
+ * and that Cursor taken from what the read returns.
+ *
+ * @return iterable<string, array{Closure(Connection): mixed}>
+ */
+dataset('one-row reads', function () {
+    yield 'first()' => [static fn (Connection $connection): mixed => $connection->select('select 1 as id, ' . THREE_LEVELS . ' as levels from dual')->first()['LEVELS'] ?? null];
+    yield 'value()' => [static fn (Connection $connection): mixed => $connection->select('select ' . THREE_LEVELS . ' from dual')->value()];
+});
+
+/**
+ * @return iterable<string, array{Closure(Cursor): mixed}>
+ */
+dataset('reads of rows', function () {
+    yield 'foreach' => [iterator_to_array(...)];
+    yield 'all()' => [static fn (Cursor $cursor): array => $cursor->all()];
+    yield 'first()' => [static fn (Cursor $cursor): array | null => $cursor->first()];
+    yield 'value()' => [static fn (Cursor $cursor): mixed => $cursor->value()];
+});
+
+/**
+ * @return iterable<string, array{string, Closure(Cursor): mixed}>
+ */
+dataset('one-row reads that return no nested cursor', function () {
+    yield 'first() of a row without one' => ['select 1 as frees_at_once from dual', static fn (Cursor $cursor): array | null => $cursor->first()];
+    yield 'value() of another column' => ['select 1 as frees_at_once, ' . THREE_LEVELS . ' as levels from dual', static fn (Cursor $cursor): mixed => $cursor->value()];
+});
+
 describe('ref cursors', function (): void {
     it('gives the ref cursors of a procedure as cursors next to its scalars', function (): void {
         $execution = report($this->connection);
@@ -225,6 +254,23 @@ describe('nested cursors', function (): void {
             ->and(nested($items)->all())->toBe([[1, 'Item 0001', 1.25], [6, 'Item 0006', 7.5], [11, 'Item 0011', 13.75], [16, 'Item 0016', 20]]);
     });
 
+    it('reads the nested cursor a one-row read returns', function (Closure $read): void {
+        $levels = nested($read($this->connection));
+
+        $rows = $levels->all();
+
+        expect($rows)->toBe([['N' => 1], ['N' => 2], ['N' => 3]]);
+    })->with('one-row reads');
+
+    it('stops the parent serving rows once a one-row read returns one', function (Closure $read): void {
+        $parent = $this->connection->select('select ' . THREE_LEVELS . ' as levels from dual connect by level <= 2');
+        $parent->first();
+
+        $readAgain = static fn (): mixed => $read($parent);
+
+        expect($readAgain)->toThrow(UsageException::class, 'The Cursor is closed.');
+    })->with('reads of rows');
+
     it('fails to read them once their parent closes', function (bool $started): void {
         $parent = $this->connection->select(<<<'SQL'
             select c.id, cursor(select i.id from ref_items i where i.category_id = c.id and i.id <= 20 order by i.id) as items
@@ -241,6 +287,45 @@ describe('nested cursors', function (): void {
         expect(fn (): array => $child->all())->toThrow(UsageException::class, 'The Cursor this one is nested in is closed, which closed this one too.');
     })->with(['started' => [true], 'unread' => [false]]);
 
+    it('fails to read one from a one-row read once its parent closes', function (): void {
+        $parent = $this->connection->select('select ' . THREE_LEVELS . ' as levels from dual');
+        $levels = nested($parent->first()['LEVELS'] ?? null);
+
+        $parent->close();
+
+        expect(fn (): array => $levels->all())->toThrow(UsageException::class, 'The Cursor this one is nested in is closed, which closed this one too.');
+    });
+
+    it('frees the parent server cursor once the row and its nested cursor are destroyed', function (): void {
+        $connection = $this->connect(statementCacheSize: 0);
+        $row = $connection->select('select 1 as first_keeps, ' . THREE_LEVELS . ' as levels from dual')->first();
+        nested($row['LEVELS'] ?? null)->all();
+        $openWhileHeld = $this->openCursors($connection, 'first_keeps');
+
+        unset($row);
+
+        expect($openWhileHeld)->toBe(1)
+            ->and($this->openCursors($connection, 'first_keeps'))->toBe(0);
+    });
+
+    it('frees the server cursor at once when a one-row read returns none', function (string $sql, Closure $read): void {
+        $connection = $this->connect(statementCacheSize: 0);
+        $cursor = $connection->select($sql);
+
+        $read($cursor);
+
+        expect($this->openCursors($connection, 'frees_at_once'))->toBe(0);
+    })->with('one-row reads that return no nested cursor');
+
+    it('keeps one from a one-row read readable when the same query runs again', function (): void {
+        $sql = 'select 1 as id, ' . THREE_LEVELS . ' as levels from dual';
+        $levels = nested($this->connection->select($sql)->first()['LEVELS'] ?? null);
+
+        $this->connection->select($sql)->first();
+
+        expect($levels->all())->toBe([['N' => 1], ['N' => 2], ['N' => 3]]);
+    });
+
     it('fetches them with the fetch size of the execution', function (): void {
         $sid = $this->sid($this->connection);
         $options = new Options(fetchSize: 3, values: new ValueMapping(numbers: NumberMode::Float), keyCase: KeyCase::Lower);
@@ -256,6 +341,8 @@ describe('nested cursors', function (): void {
             ->and($trips)->toBe(3);
     });
 });
+
+const THREE_LEVELS = 'cursor(select level as n from dual connect by level <= 3)';
 
 function report(Connection $connection): Execution
 {

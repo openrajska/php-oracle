@@ -49,4 +49,22 @@ abstract class TestCase extends BaseTestCase
 
         return (int) $sid;
     }
+
+    /**
+     * The server cursors open in the Session of $connection whose SQL holds
+     * $marker, read from V$OPEN_CURSOR by another Session. Reading the SID
+     * first sends the closes the client queued for the next Round trip. The
+     * Statement cache keeps a closed cursor open on the server: measure a
+     * Connection with `statementCacheSize: 0`.
+     */
+    public function openCursors(Connection $connection, string $marker): int
+    {
+        $count = $this->otherSession()->select(
+            "select count(*) from v\$open_cursor where sid = :sid and cursor_type = 'OPEN' and instr(sql_text, :marker) > 0",
+            ['sid' => self::sid($connection), 'marker' => $marker],
+        )->value();
+        self::assertIsInt($count);
+
+        return $count;
+    }
 }

@@ -19,7 +19,8 @@ use Rajska\Oracle\Database\Lob\Lob;
  *
  * A second `foreach` continues where the first stopped; after the end it
  * yields nothing. The server cursor closes on `close()` or when the object
- * is destroyed, never at the end of the rows. Reading after `close()` fails.
+ * is destroyed, never at the end of the rows. Reading after `close()`,
+ * `first()` or `value()` fails.
  * After a read fails, the Cursor fetches nothing more: every read that needs
  * more rows throws UsageException repeating that error.
  *
@@ -39,7 +40,11 @@ final class Cursor implements IteratorAggregate
     /** The 0-based position of the next row. */
     private int $position = 0;
 
+    /** Whether `close()` ran: the server cursor and its nested Cursors are gone. */
     private bool $closed = false;
+
+    /** Whether the Cursor serves no more rows, after `close()` or a one-row read. */
+    private bool $finished = false;
 
     /**
      * The row keys of the handle columns (nested `CURSOR()`, CLOB, NCLOB,
@@ -94,27 +99,32 @@ final class Cursor implements IteratorAggregate
     }
 
     /**
-     * The next row, or null if there is none. Then the Cursor closes.
+     * The next row, or null if there is none. Then the Cursor closes. The
+     * nested Cursors in that row stay readable until they and this Cursor
+     * are destroyed, or until an explicit `close()`.
      *
      * @return array<int|string, mixed>|null
      */
     public function first(): array | null
     {
         $row = $this->next();
-        $this->close();
+        $this->closeUnlessNested($row ?? []);
 
         return $row;
     }
 
     /**
      * The first column of the next row, or null if there is none. Then the
-     * Cursor closes.
+     * Cursor closes. A nested Cursor it returns stays readable until it and
+     * this Cursor are destroyed, or until an explicit `close()`.
      */
     public function value(): mixed
     {
-        $row = $this->first();
+        $row = $this->next();
+        $value = $row === null || $row === [] ? null : $row[array_key_first($row)];
+        $this->closeUnlessNested([$value]);
 
-        return $row === null || $row === [] ? null : $row[array_key_first($row)];
+        return $value;
     }
 
     /**
@@ -133,9 +143,32 @@ final class Cursor implements IteratorAggregate
     public function close(): void
     {
         $this->closed = true;
+        $this->stop();
+        $this->driver->close();
+    }
+
+    /**
+     * Oracle closes nested cursors with their parent: while one of $cells is
+     * a nested Cursor, the server cursor stays open and the Cursor only stops
+     * serving rows.
+     *
+     * @param array<int|string, mixed> $cells
+     */
+    private function closeUnlessNested(array $cells): void
+    {
+        if (array_any($cells, static fn (mixed $cell): bool => $cell instanceof self)) {
+            $this->stop();
+
+            return;
+        }
+        $this->close();
+    }
+
+    private function stop(): void
+    {
+        $this->finished = true;
         $this->batch = [];
         $this->next = 0;
-        $this->driver->close();
     }
 
     /**
@@ -200,6 +233,9 @@ final class Cursor implements IteratorAggregate
     {
         if ($this->connection->released) {
             throw new UsageException('The Connection is closed.');
+        }
+        if ($this->finished) {
+            throw new UsageException('The Cursor is closed.');
         }
         for ($parent = $this->parent; $parent instanceof Cursor; $parent = $parent->parent) {
             if ($parent->closed) {
