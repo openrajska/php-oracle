@@ -91,8 +91,7 @@ Names PHP imposes (`getIterator()`, `stream_*`) are exempt.
 
 1. **A base is named after its area; a final exception after its cause.**
    `QueryException` groups `UniqueViolationException`;
-   `ConnectionException` groups `ConnectionLostException` and
-   `PoolExhaustedException`.
+   `ConnectionException` groups `PoolExhaustedException`.
 2. **The message is a sentence that ends with a period.**
 
 ### Events
