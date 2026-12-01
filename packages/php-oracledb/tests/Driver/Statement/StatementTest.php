@@ -89,6 +89,24 @@ dataset('duplicateColumns', function () {
 });
 
 /**
+ * Connections on a pooled Session that is new to its Pool.
+ *
+ * @return iterable<string, array{Closure(TestCase): Session}>
+ */
+dataset('pooled sessions', function () {
+    yield 'a new session' => [static fn (TestCase $test): Session => $test->connect(...TestCase::ownPool())];
+    yield 'a session that replaces a dropped one' => [static function (TestCase $test): Session {
+        $fields = TestCase::ownPool() + ['maxConnections' => 1];
+        $dropped = $test->connect(...$fields);
+        $dropped->execute("update statement_codes set note = 'dropped' where id = 1", [], TestCase::options(autocommit: false));
+        kill(TestCase::sid($dropped));
+        $dropped->close();
+
+        return $test->connect(...$fields);
+    }];
+});
+
+/**
  * Each use of a Connection or of what it returned, prepared while it is
  * open: the prepared closure runs after close().
  *
@@ -351,15 +369,9 @@ describe('failing statements', function (): void {
         });
     });
 
-    it('keeps the ora 03301 line and the bound value out of a unique violation', function (bool $replacesDropped): void {
-        $fields = $this->ownPool() + ['maxConnections' => 1];
-        if ($replacesDropped) {
-            $dropped = $this->connect(...$fields);
-            $dropped->execute("update statement_codes set note = 'dropped' where id = 1", [], $this->options(autocommit: false));
-            kill($this->sid($dropped));
-            $dropped->close();
-        }
-        $connection = $this->connect(...$fields);
+    it('keeps the ora 03301 line and the bound value out of a unique violation', function (Closure $connect): void {
+        $connection = $connect($this);
+        assert($connection instanceof Session);
         $insert = 'insert into statement_codes (id, code) values (:id, :code)';
         $connection->execute($insert, ['id' => 2, 'code' => 'zq39secret'], $this->options(autocommit: false));
 
@@ -370,7 +382,7 @@ describe('failing statements', function (): void {
                 ->not->toContain('ORA-03301')
                 ->not->toContain('zq39secret');
         });
-    })->with(['a new session' => [false], 'a session that replaces a dropped one' => [true]]);
+    })->with('pooled sessions');
 
     it('throws query exception with the server offset for a syntax error', function (string $sql, int $code, int $offset): void {
         $connection = $this->connect();
