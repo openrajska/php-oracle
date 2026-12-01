@@ -14,8 +14,9 @@
 //! - MSHUTDOWN closes every Pool of this process and joins its manager
 //!   thread, evicted Pools' included, so no thread runs code of an unloaded
 //!   library (FrankenPHP reloads the module in the same process). The Pools
-//!   close side by side, each Session logging off within its Pool's
-//!   `connectTimeout`. A Pool that fails to close is logged and leaked.
+//!   close side by side, each within its `connectTimeout`. A Pool that
+//!   fails to close, or is still closing a moment after that, is logged and
+//!   leaked.
 //! - The crate's `acquire()` waits forever at the ceiling (C13), so a timed
 //!   counting gate with `maxConnections` permits sits in front of it.
 //! - `min` and `increment` are 1 (C12); a Session idle for 60 s or more is
