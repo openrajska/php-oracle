@@ -175,6 +175,11 @@ reads it as a Cursor.
 _Avoid_: cursor (when the server-side object is meant), SYS_REFCURSOR (that is
 one REF CURSOR type, not the concept)
 
+**Nested cursor**:
+The cursor a cursor expression (`CURSOR(subquery)`) returns in each row of its
+parent query. The client reads it as a Cursor nested in the parent's Cursor.
+_Avoid_: child cursor (in Oracle, that is a version of a shared SQL cursor)
+
 ### PL/SQL types
 
 **Object type**:
