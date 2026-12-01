@@ -6,6 +6,7 @@ namespace Rajska\Oracle\Database\Lob;
 
 use Rajska\Oracle\Database\ConnectionState;
 use Rajska\Oracle\Database\Contracts\Driver\Locator;
+use Rajska\Oracle\Database\DataType\Type;
 use Rajska\Oracle\Database\Exceptions\UsageException;
 
 /**
@@ -30,6 +31,9 @@ final readonly class Lob
     ) {
     }
 
+    /**
+     * @return Type::Blob|Type::Clob|Type::NClob
+     */
     public function type(): Type
     {
         $this->ensureOpen();

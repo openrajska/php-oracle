@@ -145,7 +145,7 @@ final class Cursor
 final class Lob
 {
     /**
-     * clob, nClob or blob.
+     * @return 'clob'|'nClob'|'blob'
      *
      * @throws Exception
      */

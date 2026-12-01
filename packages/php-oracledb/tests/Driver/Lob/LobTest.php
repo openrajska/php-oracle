@@ -8,10 +8,10 @@ use Rajska\Oracle\Database\Binds\Out;
 use Rajska\Oracle\Database\Contracts\Driver\Cursor;
 use Rajska\Oracle\Database\Contracts\Driver\Locator;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\DataType\Type;
 use Rajska\Oracle\Database\Driver\Options;
 use Rajska\Oracle\Database\Exceptions\UnsupportedException;
 use Rajska\Oracle\Database\Exceptions\UsageException;
-use Rajska\Oracle\Database\Lob\Type;
 use Rajska\Oracle\Database\Statement\LobMode;
 use Rajska\Oracle\Database\Statement\ValueMapping;
 use Rajska\Oracle\Database\Tests\Driver\TestCase;
@@ -519,7 +519,7 @@ function cursorOf(string $kind, Session $connection, string $query, Options $opt
         return [$cursor, null];
     }
     if ($kind === 'ref') {
-        $cursor = $connection->execute("begin open :o for $query; end;", ['o' => new Out\Cursor()], $options)->outValues()['o'][0] ?? null;
+        $cursor = $connection->execute("begin open :o for $query; end;", ['o' => new Out\RefCursor()], $options)->outValues()['o'][0] ?? null;
         assert($cursor instanceof Cursor);
 
         return [$cursor, null];

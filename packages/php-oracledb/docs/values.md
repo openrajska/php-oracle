@@ -98,7 +98,7 @@ $connection->run(
 
 $body = $connection->select("select body from documents where title = 'Terms'")->value();
 
-$body->type();     // Lob\Type::Clob
+$body->type();     // DataType\Type::Clob
 $body->size();     // 130000: UCS-2 code units for CLOB and NCLOB, bytes for BLOB
 $text = $body->contents();
 ```

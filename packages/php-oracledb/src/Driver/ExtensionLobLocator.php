@@ -6,9 +6,9 @@ namespace Rajska\Oracle\Database\Driver;
 
 use Override;
 use Rajska\Oracle\Database\Contracts\Driver\Locator;
+use Rajska\Oracle\Database\DataType\Type;
 use Rajska\Oracle\Database\Extension\Exception;
 use Rajska\Oracle\Database\Extension\Lob;
-use Rajska\Oracle\Database\Lob\Type;
 
 /**
  * @internal

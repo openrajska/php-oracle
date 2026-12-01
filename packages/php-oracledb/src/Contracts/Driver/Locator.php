@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Contracts\Driver;
 
-use Rajska\Oracle\Database\Lob\Type;
+use Rajska\Oracle\Database\DataType\Type;
 
 /**
  * A LOB locator of a Backend, read chunk by chunk.
@@ -13,6 +13,9 @@ use Rajska\Oracle\Database\Lob\Type;
  */
 interface Locator
 {
+    /**
+     * @return Type::Blob|Type::Clob|Type::NClob
+     */
     public function type(): Type;
 
     /**
