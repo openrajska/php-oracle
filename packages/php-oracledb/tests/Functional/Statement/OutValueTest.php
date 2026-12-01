@@ -43,28 +43,36 @@ beforeEach(function (): void {
 });
 
 /**
- * A getter, the OUT value it reads, and the message naming the right one.
+ * A getter, the OUT value it reads, the message naming the right one, and
+ * the options of the run.
  *
- * @return iterable<string, array{Closure(OutValue): mixed, Out\Number|Out\Varchar, string, string}>
+ * @return iterable<string, array{0: Closure(OutValue): mixed, 1: Out\Number|Out\Varchar, 2: string, 3: string, 4?: Options}>
  */
 dataset('getterMistakes', function () {
     yield 'int() of a fraction' => [
         static fn (OutValue $value): mixed => $value->int(),
         new Out\Number(),
         '12.5',
-        "OUT bind 'v' holds string, not an int. A NUMBER that is not an integer, or beyond 64 bits, arrives as its exact string: read it with string(), or map it to a float with ValueMapping(numbers: NumberMode::Float).",
+        "OUT bind 'v' holds string, not an int. A NUMBER that is not an integer, or beyond 64 bits, arrives as its exact string: read it with string(), or with number(), which reads a NUMBER in any shape.",
     ];
     yield 'float() of an integer' => [
         static fn (OutValue $value): mixed => $value->float(),
         new Out\Number(),
         '5',
-        "OUT bind 'v' holds int, not a float. Read it with int().",
+        "OUT bind 'v' holds int, not a float. Read it with int(), or with number(), which reads a NUMBER in any shape.",
     ];
     yield 'string() of an integer' => [
         static fn (OutValue $value): mixed => $value->string(),
         new Out\Number(),
         '5',
-        "OUT bind 'v' holds int, not a string. Read it with int().",
+        "OUT bind 'v' holds int, not a string. Read it with int(), or with number(), which reads a NUMBER in any shape.",
+    ];
+    yield 'int() of a fraction under float' => [
+        static fn (OutValue $value): mixed => $value->int(),
+        new Out\Number(),
+        '12.5',
+        "OUT bind 'v' holds float, not an int. Read it with float(), or with number(), which reads a NUMBER in any shape.",
+        new Options(values: new ValueMapping(numbers: NumberMode::Float)),
     ];
     yield 'int() of text' => [
         static fn (OutValue $value): mixed => $value->int(),
@@ -92,6 +100,10 @@ dataset('temporalGetterMistakes', function () {
         static fn (Execution $execution): mixed => $execution->out('ds')->dateTime(),
         "OUT bind 'ds' holds DateInterval, not a DateTimeImmutable. Read it with interval().",
     ];
+    yield 'number() of a date' => [
+        static fn (Execution $execution): mixed => $execution->out('d')->number(),
+        "OUT bind 'd' holds DateTimeImmutable, not a NUMBER. Read it with dateTime().",
+    ];
     yield 'string() of a date' => [
         static fn (Execution $execution): mixed => $execution->out('d')->string(),
         "OUT bind 'd' holds DateTimeImmutable, not a string. Read it with dateTime().",
@@ -109,6 +121,10 @@ dataset('arrayGetterMistakes', function () {
     yield 'string() of an object' => [
         static fn (Execution $execution): mixed => $execution->out('point')->string(),
         "OUT bind 'point' holds array, not a string. Read it with array().",
+    ];
+    yield 'number() of an object' => [
+        static fn (Execution $execution): mixed => $execution->out('point')->number(),
+        "OUT bind 'point' holds array, not a NUMBER. Read it with array().",
     ];
 });
 
@@ -160,8 +176,8 @@ describe('out values', function (): void {
 });
 
 describe('getters', function (): void {
-    it('never converts and names the getter to use', function (Closure $getter, Out\Number | Out\Varchar $bind, string $value, string $message): void {
-        $execution = $this->connection->run("begin :v := $value; end;", ['v' => $bind]);
+    it('never converts and names the getter to use', function (Closure $getter, Out\Number | Out\Varchar $bind, string $value, string $message, Options | null $options = null): void {
+        $execution = $this->connection->run("begin :v := $value; end;", ['v' => $bind], $options);
 
         $read = static fn (): mixed => $getter($execution->out('v'));
 
@@ -174,7 +190,7 @@ describe('getters', function (): void {
         $value = $execution->out('v')->$getter();
 
         expect($value)->toBeNull();
-    })->with(['int', 'string', 'bool', 'value', 'dateTime', 'interval']);
+    })->with(['int', 'number', 'string', 'bool', 'value', 'dateTime', 'interval']);
 
     it('finds what the value mapping decides', function (): void {
         $float = new Options(values: new ValueMapping(numbers: NumberMode::Float));
@@ -183,6 +199,19 @@ describe('getters', function (): void {
 
         expect($execution->out('fraction')->float())->toBe(12.5);
     });
+
+    it('reads a number in whatever shape the value mapping gives it', function (string $value, NumberMode $numbers, float | int | string $expected): void {
+        $options = new Options(values: new ValueMapping(numbers: $numbers));
+
+        $execution = $this->connection->run("begin :v := $value; end;", ['v' => new Out\Number()], $options);
+
+        expect($execution->out('v')->number())->toBe($expected);
+    })->with([
+        'a fraction under float' => ['12.5', NumberMode::Float, 12.5],
+        'a whole value under float' => ['120.00', NumberMode::Float, 120],
+        'a fraction under exact' => ['12.5', NumberMode::Exact, '12.5'],
+        'a value beyond 64 bits under exact' => ['123456789012345678901234567890', NumberMode::Exact, '123456789012345678901234567890'],
+    ]);
 
     it('names value for a value without a getter of its own', function (): void {
         $execution = $this->connection->run('begin :sparse := :sparse; end;', ['sparse' => new InOut\Vector(new SparseVector(4, [2 => 0.5]))]);
@@ -305,6 +334,8 @@ describe('returning into', function (): void {
         'int() of two rows' => ['id in (3, 4)', 'int', "OUT bind 'id' returned 2 rows, and int() needs exactly one; read every returned row with list()."],
         'int() of no row' => ['id < 0', 'int', "OUT bind 'id' returned 0 rows, and int() needs exactly one; read every returned row with list()."],
         'value() of no row' => ['id < 0', 'value', "OUT bind 'id' returned 0 rows, and value() needs exactly one"],
+        'number() of two rows' => ['id in (3, 4)', 'number', "OUT bind 'id' returned 2 rows, and number() needs exactly one; read every returned row with list()."],
+        'number() of no row' => ['id < 0', 'number', "OUT bind 'id' returned 0 rows, and number() needs exactly one; read every returned row with list()."],
     ]);
 
     it('gives a lob', function (): void {

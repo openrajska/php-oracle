@@ -53,6 +53,18 @@ final readonly class OutValue
         return $value === null || \is_float($value) ? $value : throw $this->wrongType($value, 'a float');
     }
 
+    /**
+     * A NUMBER in whatever shape it arrived: an `int` if integral and
+     * within 64 bits, a `float` if non-integral under `NumberMode::Float`,
+     * else the exact decimal string.
+     */
+    public function number(): float | int | string | null
+    {
+        $value = $this->one('number()');
+
+        return $value === null || \is_int($value) || \is_float($value) || \is_string($value) ? $value : throw $this->wrongType($value, 'a NUMBER');
+    }
+
     public function bool(): bool | null
     {
         $value = $this->one('bool()');
@@ -154,8 +166,11 @@ final readonly class OutValue
 
     private function wrongType(mixed $value, string $expected): UsageException
     {
+        $readsNumber = \in_array($expected, ['an int', 'a float', 'a string'], true);
         $hint = match (true) {
-            \is_string($value) && is_numeric($value) && $expected !== 'a string' => ' A NUMBER that is not an integer, or beyond 64 bits, arrives as its exact string: read it with string(), or map it to a float with ValueMapping(numbers: NumberMode::Float).',
+            $readsNumber && \is_string($value) && is_numeric($value) => ' A NUMBER that is not an integer, or beyond 64 bits, arrives as its exact string: read it with string(), or with number(), which reads a NUMBER in any shape.',
+            $readsNumber && \is_int($value) => ' Read it with int(), or with number(), which reads a NUMBER in any shape.',
+            $readsNumber && \is_float($value) => ' Read it with float(), or with number(), which reads a NUMBER in any shape.',
             \is_string($value) && $expected === 'a DateTimeImmutable' => ' Under ValueMapping(temporals: TemporalMode::String), a temporal value arrives as ISO text: read it with string().',
             \is_string($value) && $expected === 'a Lob' => ' Under ValueMapping(lobs: LobMode::Inline), a LOB arrives as a string: read it with string().',
             $value instanceof DateTimeImmutable => ' Read it with dateTime().',

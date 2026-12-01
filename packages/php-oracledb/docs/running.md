@@ -132,10 +132,10 @@ $execution = $connection->run('BEGIN :total := billing.total_with_tax(:order_id,
 ## OUT values
 
 `out('name')` returns an `OutValue`, read with a getter that narrows and never
-converts: `int()`, `string()`, `float()`, `bool()`, `dateTime()`,
+converts: `int()`, `string()`, `float()`, `number()`, `bool()`, `dateTime()`,
 `interval()`, `lob()`, `array()`, `cursor()`, or `value()` for whatever it is.
-`int()` on `'12.5'` throws `UsageException` naming `ValueMapping`; a NULL
-gives `null`.
+`int()` on `'12.5'` throws `UsageException` naming `number()`, which reads a
+NUMBER in any shape: `int`, `float` or exact string. A NULL gives `null`.
 
 `RETURNING … INTO` comes back through `out()` too:
 

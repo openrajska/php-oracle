@@ -43,7 +43,7 @@ every Cursor and OUT value of that Execution):
 
 | Option | Effect |
 |---|---|
-| `numbers: NumberMode::Float` | a non-integral NUMBER becomes a `float`; integral ones stay `int` |
+| `numbers: NumberMode::Float` | a non-integral NUMBER becomes a `float`; integral ones stay `int`, so read an OUT NUMBER with `number()` |
 | `temporals: TemporalMode::String` | DATE, TIMESTAMP, TSTZ and TSLTZ become ISO text at full precision: `'2026-03-01 10:00:00.123456789'`, plus `' -03:00'` with a zone; INTERVALs stay objects |
 | `lobs: LobMode::Inline` | CLOB and NCLOB become a `string`, BLOB bytes; an empty LOB is `''` |
 
