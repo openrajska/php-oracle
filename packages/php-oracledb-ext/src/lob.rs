@@ -28,7 +28,7 @@ use ext_php_rs::ffi::{_zend_refcounted_h__bindgen_ty_1, zend_refcounted_h};
 use ext_php_rs::flags::ClassFlags;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::{ZendClassObject, ZendStr, Zval};
-use ext_php_rs::zend::ProcessGlobals;
+use ext_php_rs::zend::{BailoutGuard, ProcessGlobals};
 use oracledb::{DB_TYPE_BLOB, DB_TYPE_CLOB, DB_TYPE_NCLOB, DbType, Row};
 
 use crate::bind::MAX_VARCHAR2;
@@ -359,7 +359,9 @@ impl NativeLob {
     /// released or Broken, or the LOB is closed. The body reaches the LOB
     /// through [`Self::locked`].
     fn on_lob<T>(&self, body: impl FnOnce(&ConnState) -> Result<T, Error>) -> PhpResult<T> {
-        let Some(state) = self.state.upgrade() else {
+        // Guarded: a PHP fatal error skips this frame, and an `Arc` left on
+        // it would keep the Session on loan for good.
+        let Some(state) = self.state.upgrade().map(BailoutGuard::new) else {
             return run(|| Err(Error::usage("The Connection is closed.")));
         };
         state.run(|| {

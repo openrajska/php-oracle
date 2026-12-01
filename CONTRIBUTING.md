@@ -158,6 +158,12 @@ creates the tables, types and PL/SQL it uses through `schema()->run()`
 # The Extension's suite
 (cd packages/php-oracledb-ext && ddev cargo test)
 
+# The Extension's PHPTs, with the Extension built (php-dev's run-tests.php
+# writes next to itself, so it runs from a copy)
+ddev exec -d /var/www/html/packages/php-oracledb-ext cargo build \
+  && ddev exec -d /var/www/html/packages/php-oracledb-ext 'cp "$(php-config --extension-dir)/build/run-tests.php" /tmp/ \
+    && php /tmp/run-tests.php -P -q --show-diff --set-timeout 120 tests'
+
 # Core's suite, with the Extension built and loaded
 ddev exec -d /var/www/html/packages/php-oracledb-ext cargo build \
   && ddev exec -d /var/www/html/packages/php-oracledb composer install --ignore-platform-req=ext-oracledb \
@@ -169,6 +175,13 @@ Core's suite has two parts (`--testsuite <name>` runs one): `functional`
 spec #32, `new ExtensionManager()->connect($config)`). Each file names its
 TestCase with `uses()`; `tests/Functional/TestCase.php` and
 `tests/Driver/TestCase.php` extend `tests/TestCase.php`.
+
+What ends or hangs the PHP process, such as a PHP fatal error inside a native
+call, is tested as PHPT in `packages/php-oracledb-ext/tests/`, never in Pest,
+whose single process would die with it. Each test reaches Oracle through
+`tests/connect.inc` (`ORACLE_CONNECT_STRING`, `ORACLE_USER` and
+`ORACLE_PASSWORD`, the smoke test's names; by default `system` on the local
+database below) and skips when no database answers.
 
 The Extension's stub, `packages/php-oracledb-ext/oracledb.stub.php`, has a copy
 in `packages/php-oracledb/stubs/` for PHPStan; change both together (CI fails

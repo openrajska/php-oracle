@@ -445,6 +445,12 @@ impl Drop for Permit {
 }
 
 /// A lock that a panic elsewhere does not make unusable.
+///
+/// No PHP code may run while the guard lives: not user code, and not the
+/// building of a PHP array, object or string, which can hit `memory_limit`.
+/// A PHP fatal error jumps over the Rust frames without dropping them, so
+/// the lock stays held, and the next call that takes it on this thread
+/// hangs the worker (#102).
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()

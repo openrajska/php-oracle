@@ -243,9 +243,24 @@ impl Error {
             .map(|s| (*s).to_string())
             .or_else(|| payload.downcast_ref::<String>().cloned())
             .unwrap_or_else(|| "non-string panic payload".to_string());
+        Self::internal(text)
+    }
+
+    /// A failure inside the Extension itself: the Session's state can no
+    /// longer be trusted.
+    pub fn internal(text: impl std::fmt::Display) -> Self {
         Self::new(
             Kind::ConnectionLost,
             format!("internal error in oracledb: {text}"),
+        )
+    }
+
+    /// A PHP fatal error ended a native call midway, so what the call left
+    /// on the Session can no longer be trusted.
+    pub fn bailout() -> Self {
+        Self::new(
+            Kind::ConnectionLost,
+            "a PHP fatal error interrupted a native call",
         )
     }
 

@@ -11,6 +11,7 @@ use ext_php_rs::exception::PhpResult;
 use ext_php_rs::flags::ClassFlags;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::{ZendClassObject, ZendHashTable};
+use ext_php_rs::zend::{CatchError, bailout, try_catch};
 use oracledb::{DbObjectType, ExecResult};
 
 use crate::array_dml;
@@ -193,19 +194,33 @@ impl ConnState {
     }
 
     /// Runs a native method body of this Connection or of one of its
-    /// Cursors or Lobs (see [`run`]). An error that lost the Session, or a panic,
-    /// makes the Connection Broken.
+    /// Cursors or Lobs (see [`run`]). An error that lost the Session, a
+    /// panic, or a PHP fatal error makes the Connection Broken. The fatal
+    /// error then goes on as PHP raised it.
     pub fn run<T>(&self, body: impl FnOnce() -> Result<T, Error>) -> PhpResult<T> {
-        run_seeing(body, |e| {
-            let mut inner = self.inner();
-            inner.failed = true;
-            if e.is_connection_lost() {
-                inner.broken.get_or_insert_with(|| Broken {
-                    code: e.code(),
-                    message: e.message().to_string(),
-                });
+        let seen = |e: &Error| self.note_failure(e);
+        match try_catch(AssertUnwindSafe(|| run_seeing(body, seen))) {
+            Ok(result) => result,
+            Err(CatchError::Bailout) => {
+                self.note_failure(&Error::bailout());
+                // SAFETY: re-raises the bailout just caught to the engine's
+                // own catch point, as ext-php-rs's handlers do; nothing on
+                // this frame needs dropping.
+                unsafe { bailout() }
             }
-        })
+            Err(e) => run_seeing(|| Err(Error::internal(e)), seen),
+        }
+    }
+
+    fn note_failure(&self, e: &Error) {
+        let mut inner = self.inner();
+        inner.failed = true;
+        if e.is_connection_lost() {
+            inner.broken.get_or_insert_with(|| Broken {
+                code: e.code(),
+                message: e.message().to_string(),
+            });
+        }
     }
 
     /// Release (spec #32 §11), once; it never fails and never commits:
@@ -433,14 +448,14 @@ impl NativeConnection {
 
 /// Rolls back the work of a call under Autocommit whose commit was put off,
 /// then gives back `e`. A Session already lost has nothing to undo.
-fn undo(session: &oracledb::Connection, e: Error) -> Error {
+fn undo(state: &ConnState, e: Error) -> Error {
     if e.is_connection_lost() {
         return e;
     }
-    match session.rollback() {
+    match state.with(|session| Ok(session.rollback()?)) {
         Ok(()) => e,
         // The work may still be there: that failure is the one to report.
-        Err(failure) => failure.into(),
+        Err(failure) => failure,
     }
 }
 
@@ -563,14 +578,16 @@ impl NativeConnection {
                 // its binds were written into (an OUT parameter set to the
                 // IN one, a `select :c`): everything born of it keeps them.
                 let options = &options.keeping(binds.take_written(&self.state));
+                // Each Cursor becomes a PHP object at once: the engine frees
+                // it even after a PHP fatal error skips these frames, which
+                // would leak its `Arc` and keep the Session on loan.
+                let new_cursor = |cursor| {
+                    NativeCursor::new(Arc::clone(&self.state), cursor, options, Vec::new())
+                        .map(ZendClassObject::new)
+                };
                 let (row_count, cursor, out_values) = match query {
                     Some(cursor) => {
-                        let cursor = NativeCursor::new(
-                            Arc::clone(&self.state),
-                            cursor,
-                            options,
-                            Vec::new(),
-                        )?;
+                        let cursor = new_cursor(cursor)?;
                         (
                             0,
                             Some(cursor),
@@ -594,12 +611,7 @@ impl NativeConnection {
                 // Registered like any Cursor, so Release drops them.
                 if let Some(result) = result.as_mut() {
                     for result in result.implicit_results() {
-                        implicit.push(NativeCursor::new(
-                            Arc::clone(&self.state),
-                            result,
-                            options,
-                            Vec::new(),
-                        )?);
+                        implicit.push(new_cursor(result)?);
                     }
                 }
                 Ok::<_, Error>((row_count, cursor, out_values))
@@ -629,27 +641,28 @@ impl NativeConnection {
                     // writes, which do.
                     let matched = binds.matched(statement.bind_names())?;
                     binds.write_lobs(&self.state)?;
-                    self.state.with(|session| {
-                        let outcome = execute(session, statement, &binds, matched).and_then(
-                            |(query, result, warning)| {
-                                let (row_count, cursor, out_values) =
-                                    read(&mut binds, query, result, is_plsql, is_dml)?;
-                                Ok((row_count, cursor, warning, out_values))
-                            },
-                        );
-                        if !commit_after {
-                            return outcome;
-                        }
-                        // The crate may fail decoding a response whose
-                        // statement ran (an OSON id it cannot read): from
-                        // the execute on, a failure rolls back.
-                        outcome
-                            .and_then(|values| {
-                                session.commit()?;
-                                Ok(values)
-                            })
-                            .map_err(|e| undo(session, e))
-                    })
+                    // Read outside the Session's lock: reading builds PHP
+                    // values (see `lock()`).
+                    let outcome = self
+                        .state
+                        .with(|session| execute(session, statement, &binds, matched))
+                        .and_then(|(query, result, warning)| {
+                            let (row_count, cursor, out_values) =
+                                read(&mut binds, query, result, is_plsql, is_dml)?;
+                            Ok((row_count, cursor, warning, out_values))
+                        });
+                    if !commit_after {
+                        return outcome;
+                    }
+                    // The crate may fail decoding a response whose statement
+                    // ran (an OSON id it cannot read): from the execute on, a
+                    // failure rolls back.
+                    outcome
+                        .and_then(|values| {
+                            self.state.with(|session| Ok(session.commit()?))?;
+                            Ok(values)
+                        })
+                        .map_err(|e| undo(&self.state, e))
                 })?;
 
             let mut result = ZendHashTable::with_capacity(5);
@@ -658,15 +671,13 @@ impl NativeConnection {
                 .insert("rowCount", i64::try_from(row_count).unwrap_or(i64::MAX))
                 .map_err(put)?;
             match cursor {
-                Some(cursor) => result
-                    .insert("cursor", ZendClassObject::new(cursor))
-                    .map_err(put)?,
+                Some(cursor) => result.insert("cursor", cursor).map_err(put)?,
                 None => result.insert("cursor", ()).map_err(put)?,
             }
             result.insert("outValues", out_values).map_err(put)?;
             let mut results = ZendHashTable::new();
             for cursor in implicit {
-                results.push(ZendClassObject::new(cursor)).map_err(put)?;
+                results.push(cursor).map_err(put)?;
             }
             result.insert("implicitResults", results).map_err(put)?;
             result.insert("warning", warning.as_deref()).map_err(put)?;

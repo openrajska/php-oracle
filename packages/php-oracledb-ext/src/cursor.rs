@@ -1,6 +1,7 @@
 //! `Rajska\Oracle\Database\Extension\Cursor`: the rows of one query, read in batches
 //! of `fetchSize` rows, each batch at most one Round trip (spec #32 §6, §14).
 
+use std::cell::{Cell, OnceCell};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
@@ -344,10 +345,10 @@ pub struct NativeCursor {
     /// outermost first: held, so dropping a parent object keeps it open;
     /// closing a parent invalidates this Cursor.
     parents: Vec<Arc<CursorSlot>>,
-    exhausted: bool,
+    exhausted: Cell<bool>,
     /// Set when a fetch failed: the rest of its batch is lost, so every
     /// later fetch fails with this message, which repeats that error's.
-    failure: Option<String>,
+    failure: OnceCell<String>,
     columns: Vec<Column>,
     /// The options of the execute this Cursor was born of, inherited by
     /// the Cursors nested in it.
@@ -385,8 +386,8 @@ impl NativeCursor {
         Ok(Self {
             cursor: state.register(cursor),
             parents,
-            exhausted: false,
-            failure: None,
+            exhausted: Cell::new(false),
+            failure: OnceCell::new(),
             columns,
             options: options.clone(),
             state,
@@ -490,38 +491,49 @@ impl NativeCursor {
 
     /// Up to `fetchSize` rows; `[]` at the end and on every later call.
     /// After a fetch fails, every later call fails repeating that error.
-    pub fn fetch_batch(&mut self) -> PhpResult<ZBox<ZendHashTable>> {
-        let state = Arc::clone(&self.state);
+    pub fn fetch_batch(&self) -> PhpResult<ZBox<ZendHashTable>> {
+        // Borrowed, not cloned: a PHP fatal error skips this frame, and an
+        // `Arc` left on it would keep the Session on loan for good.
+        let state = &self.state;
         state.run(|| {
             state.ensure_usable()?;
-            let mut slot = lock(&self.cursor);
-            let cursor = slot
-                .as_mut()
-                .ok_or_else(|| Error::usage("The Cursor is closed."))?;
+            let closed = || Error::usage("The Cursor is closed.");
+            // Closed comes before a past failure or the end of the rows.
+            if lock(&self.cursor).is_none() {
+                return Err(closed());
+            }
             self.ensure_parents_open()?;
-            if let Some(failure) = &self.failure {
+            if let Some(failure) = self.failure.get() {
                 return Err(Error::usage(failure.as_str()));
             }
-            if self.exhausted {
+            if self.exhausted.get() {
                 return Ok(ZendHashTable::new());
             }
             let size = self.fetch_size();
             // Each Round trip of the fetch gets the execute's Call timeout,
             // and so does each LOB read under LobMode::Inline.
             let batch = state.timed(self.options.timeout, || {
-                // Grows with the rows that came: reserving fetchSize up front
-                // takes memory outside memory_limit for rows that may not come.
-                let mut fetched = Vec::new();
-                let mut exhausted = false;
-                while fetched.len() < size {
-                    match cursor.next() {
-                        Some(row) => fetched.push(row.map_err(|e| self.refused(e))?),
-                        None => {
-                            exhausted = true;
-                            break;
+                // The cursor's lock is released before the rows become PHP
+                // values (see `lock()`).
+                let (mut fetched, exhausted) = {
+                    let mut slot = lock(&self.cursor);
+                    let cursor = slot.as_mut().ok_or_else(closed)?;
+                    // Grows with the rows that came: reserving fetchSize up
+                    // front takes memory outside memory_limit for rows that
+                    // may not come.
+                    let mut fetched = Vec::new();
+                    let mut exhausted = false;
+                    while fetched.len() < size {
+                        match cursor.next() {
+                            Some(row) => fetched.push(row.map_err(|e| self.refused(e))?),
+                            None => {
+                                exhausted = true;
+                                break;
+                            }
                         }
                     }
-                }
+                    (fetched, exhausted)
+                };
                 let _zone = temporal::Batch::start();
                 let mut rows =
                     ZendHashTable::with_capacity(u32::try_from(fetched.len()).unwrap_or(0));
@@ -534,7 +546,7 @@ impl NativeCursor {
                 Ok(batch) => batch,
                 Err(e) => {
                     // A PHP exception went to the caller as is: no message here.
-                    self.failure = Some(match e.message() {
+                    let _ = self.failure.set(match e.message() {
                         "" => "This Cursor stopped at an error and cannot be read any further.".to_owned(),
                         message => format!(
                             "This Cursor stopped at an error and cannot be read any further: {message}"
@@ -543,7 +555,7 @@ impl NativeCursor {
                     return Err(e);
                 }
             };
-            self.exhausted = exhausted;
+            self.exhausted.set(exhausted);
             Ok(rows)
         })
     }

@@ -30,7 +30,7 @@ use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 use ext_php_rs::convert::{IntoZval, IntoZvalDyn};
 use ext_php_rs::ffi::zend_class_entry;
 use ext_php_rs::types::{ZendObject, Zval};
-use ext_php_rs::zend::{ClassEntry, ExecutorGlobals, Function};
+use ext_php_rs::zend::{BailoutGuard, ClassEntry, ExecutorGlobals, Function};
 use oracledb::{
     DB_TYPE_DATE, DB_TYPE_INTERVAL_DS, DB_TYPE_INTERVAL_YM, DB_TYPE_TIMESTAMP,
     DB_TYPE_TIMESTAMP_LTZ, DB_TYPE_TIMESTAMP_TZ, DbType, OracleIntervalDS, OracleIntervalYM,
@@ -363,13 +363,14 @@ struct ZoneCache {
 /// `DateTimeZone` of PHP's default zone, read at the first of them, instead
 /// of opening it for each value. Converting a batch of rows runs no PHP
 /// code that could change the default zone. Dropped before the native call
-/// returns, so the object never outlives the request.
+/// returns, so the object never outlives the request; guarded, so a PHP
+/// fatal error during the batch drops it too.
 pub struct Batch(());
 
 impl Batch {
-    pub fn start() -> Self {
+    pub fn start() -> BailoutGuard<Self> {
         ZONE.with_borrow_mut(|cache| cache.batches += 1);
-        Self(())
+        BailoutGuard::new(Self(()))
     }
 }
 

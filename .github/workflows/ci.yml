@@ -169,6 +169,27 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
+      - name: Check out run-tests.php
+        if: matrix.ref == ''
+        uses: actions/checkout@v5
+        with:
+          repository: php/php-src
+          ref: PHP-8.4
+          path: php-src
+          sparse-checkout: run-tests.php
+          sparse-checkout-cone-mode: false
+
+      # A test that hangs fails on the timeout instead of holding the job.
+      - name: Extension PHPTs
+        if: matrix.ref == ''
+        working-directory: packages/php-oracledb-ext
+        env:
+          XDEBUG_MODE: "off"
+        run: >-
+          php "$GITHUB_WORKSPACE/php-src/run-tests.php" -P -q
+          -d extension="$EXTENSION"
+          --show-diff --set-timeout 120 tests
+
       - name: Check Core's copy of the stub
         run: diff packages/php-oracledb-ext/oracledb.stub.php packages/php-oracledb/stubs/oracledb.stub.php
 

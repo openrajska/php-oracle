@@ -15,3 +15,11 @@ vendor/
 
 # The Extension's PIE assets (.github/scripts/build-extension.sh)
 /dist/
+
+# What run-tests.php leaves of a failed PHPT
+/packages/php-oracledb-ext/tests/*.diff
+/packages/php-oracledb-ext/tests/*.exp
+/packages/php-oracledb-ext/tests/*.log
+/packages/php-oracledb-ext/tests/*.out
+/packages/php-oracledb-ext/tests/*.php
+/packages/php-oracledb-ext/tests/*.sh
