@@ -18,6 +18,10 @@ It is 0.x: the API may break between minor versions.
   - Linux musl x86_64 and arm64 (Alpine);
   - macOS arm64.
 - A build provenance attestation for every binary.
+- The `oracledb.pool_idle_timeout` INI setting (600 s by default, `0` turns
+  it off): a Pool with no Session on loan and no `connect()` for that long is
+  closed by a later `connect()`, which does not wait for its Sessions to log
+  off.
 
 ### Known issues
 

@@ -19,6 +19,7 @@ mod connect;
 mod connection;
 mod cursor;
 mod error;
+mod ini;
 mod input;
 mod json;
 mod lob;
@@ -42,23 +43,32 @@ pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
         .class::<connection::NativeConnection>()
         .class::<cursor::NativeCursor>()
         .class::<lob::NativeLob>()
+        .startup_function(startup)
         .shutdown_function(shutdown)
         .info_function(info)
 }
 
 /// MINFO, for `php --ri oracledb` and `phpinfo()`. A custom MINFO
-/// replaces PHP's default table, so it prints the Version row itself: the
-/// Cargo version, as `phpversion('oracledb')` reports it.
-extern "C" fn info(_module: *mut ModuleEntry) {
+/// replaces PHP's default table, so it prints the Version row and the INI
+/// settings itself. The version is the Cargo one, as
+/// `phpversion('oracledb')` reports it.
+extern "C" fn info(module: *mut ModuleEntry) {
     info_table_start!();
     info_table_row!("Version", env!("CARGO_PKG_VERSION"));
     info_table_end!();
+    ini::display(module);
+}
+
+extern "C" fn startup(_type: i32, module_number: i32) -> i32 {
+    ini::register(module_number);
+    0
 }
 
 /// MSHUTDOWN: closes every Pool of this process, joining its manager thread,
 /// before PHP unloads the library.
-extern "C" fn shutdown(_type: i32, _module_number: i32) -> i32 {
+extern "C" fn shutdown(_type: i32, module_number: i32) -> i32 {
     // A panic must not cross into PHP; the Pools are then leaked.
     let _ = std::panic::catch_unwind(pool::shutdown);
+    ini::unregister(module_number);
     0
 }

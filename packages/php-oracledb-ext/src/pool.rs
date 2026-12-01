@@ -7,17 +7,21 @@
 //! - Every lookup checks the PID. A forked child never touches the Pool it
 //!   inherited (its manager thread does not exist in the child, and its
 //!   sockets belong to the parent): it forgets it and creates its own.
+//! - A Pool with no Session on loan and no `connect()` for
+//!   `oracledb.pool_idle_timeout` seconds is closed by a later `connect()`,
+//!   which never waits for it: its manager thread logs off its Sessions.
 //! - MSHUTDOWN closes every Pool of this process and joins its manager
-//!   thread, so no thread runs code of an unloaded library (FrankenPHP
-//!   reloads the module in the same process). The Pools close side by side,
-//!   each Session logging off within its Pool's `connectTimeout`. A Pool
-//!   that fails to close is logged and leaked.
+//!   thread, evicted Pools' included, so no thread runs code of an unloaded
+//!   library (FrankenPHP reloads the module in the same process). The Pools
+//!   close side by side, each Session logging off within its Pool's
+//!   `connectTimeout`. A Pool that fails to close is logged and leaked.
 //! - The crate's `acquire()` waits forever at the ceiling (C13), so a timed
 //!   counting gate with `maxConnections` permits sits in front of it.
 //! - `min` and `increment` are 1 (C12); a Session idle for 60 s or more is
 //!   pinged on acquire and dropped if the ping fails.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
@@ -332,6 +336,8 @@ pub struct SharedPool {
     /// `connectTimeout`, in ms, for the error when it runs out.
     connect_timeout: i64,
     notes: Arc<TypeNotes>,
+    /// When a `connect()` last used it, on the registry's clock.
+    last_used: AtomicU64,
 }
 
 impl SharedPool {
@@ -346,6 +352,7 @@ impl SharedPool {
             acquire_timeout,
             connect_timeout: key.connect_timeout,
             notes: Arc::default(),
+            last_used: AtomicU64::new(0),
         })
     }
 
@@ -428,8 +435,18 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The process's Pools.
-static REGISTRY: LazyLock<Registry> = LazyLock::new(Registry::default);
+/// How often `connect()` looks for idle Pools, at most.
+const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+
+/// The process's Pools. Created on the first `connect()`, after MINIT
+/// registered `oracledb.pool_idle_timeout`.
+static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
+    Registry::new(
+        Duration::from_secs(crate::ini::pool_idle_timeout()),
+        IDLE_CHECK_INTERVAL,
+        log,
+    )
+});
 
 struct Entry {
     pool: Arc<SharedPool>,
@@ -438,13 +455,34 @@ struct Entry {
 }
 
 /// Pools by key, each tagged with the PID of the process that created it.
-#[derive(Default)]
+///
+/// A Pool with no Session on loan and no `connect()` for `idle_timeout` is
+/// closed (spec #32 §3). `connect()` looks for such Pools at most once per
+/// `check_interval`, on its own thread: the registry runs no thread of its
+/// own, which MSHUTDOWN would have to stop and a fork would lose.
 pub struct Registry {
     entries: Mutex<HashMap<PoolKey, Entry>>,
     /// The Pool of the last lookup, so the next one for the same key (the
     /// usual case: every `connect()` of an application) neither copies nor
     /// hashes the key.
     last: Mutex<Option<Last>>,
+    /// Zero keeps every Pool until MSHUTDOWN.
+    idle_timeout: Duration,
+    check_interval: Duration,
+    /// Where the registry's clock starts: `next_check` and each Pool's last
+    /// use are in milliseconds since then.
+    epoch: Instant,
+    next_check: AtomicU64,
+    /// The background closes of evicted Pools, which MSHUTDOWN waits for.
+    closing: Mutex<Vec<Closing>>,
+    log: fn(String),
+}
+
+/// An evicted Pool closing in the background.
+struct Closing {
+    handle: oracledb::PoolCloseHandle,
+    /// The process that started the close: only it has the thread.
+    pid: u32,
 }
 
 /// The Pool of the registry's last lookup. Weak: only `entries` keeps a
@@ -457,9 +495,34 @@ struct Last {
 }
 
 impl Registry {
+    /// A registry that closes a Pool idle for `idle_timeout` (never with
+    /// zero), looking at most once per `check_interval`, and reports a Pool
+    /// it cannot close to `log`.
+    pub fn new(idle_timeout: Duration, check_interval: Duration, log: fn(String)) -> Self {
+        Self {
+            entries: Mutex::default(),
+            last: Mutex::default(),
+            idle_timeout,
+            check_interval,
+            epoch: Instant::now(),
+            next_check: AtomicU64::new(millis(check_interval)),
+            closing: Mutex::default(),
+            log,
+        }
+    }
+
     /// The Pool for `key`, created on first use; an inherited one (another
-    /// PID) is forgotten, never closed, and replaced.
+    /// PID) is forgotten, never closed, and replaced. Closes the idle Pools
+    /// when a check is due.
     pub fn pool(&self, key: &PoolKey<&str>) -> Result<Arc<SharedPool>, Error> {
+        let pool = self.find(key)?;
+        let now = millis(self.epoch.elapsed());
+        pool.last_used.store(now, Ordering::Relaxed);
+        self.evict_if_due(now);
+        Ok(pool)
+    }
+
+    fn find(&self, key: &PoolKey<&str>) -> Result<Arc<SharedPool>, Error> {
         let pid = std::process::id();
         let last = lock(&self.last)
             .as_ref()
@@ -476,6 +539,77 @@ impl Registry {
             pid,
         });
         Ok(pool)
+    }
+
+    /// Closes the idle Pools if no check ran for `check_interval`. Only one
+    /// thread runs a due check; the others go on.
+    fn evict_if_due(&self, now: u64) {
+        if self.idle_timeout.is_zero() {
+            return;
+        }
+        let due = self.next_check.load(Ordering::Relaxed);
+        if now < due
+            || self
+                .next_check
+                .compare_exchange(
+                    due,
+                    now.saturating_add(millis(self.check_interval)),
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                )
+                .is_err()
+        {
+            return;
+        }
+        let evicted = self.take_idle(now);
+        if evicted.is_empty() {
+            return;
+        }
+        let mut log = self.log;
+        let started: Vec<_> = evicted
+            .into_iter()
+            .filter_map(|(key, pool)| close(&key, pool, &mut log))
+            .collect();
+        let pid = std::process::id();
+        let mut closing = lock(&self.closing);
+        // An inherited handle is never dropped: its thread is the parent's.
+        closing.retain(|closing| closing.pid != pid || !closing.handle.is_finished());
+        closing.extend(started.into_iter().map(|handle| Closing { handle, pid }));
+    }
+
+    /// Removes from the registry every Pool of this process that nobody
+    /// holds and no `connect()` used for `idle_timeout`.
+    ///
+    /// Both locks are held, so no `connect()` can take one of them in the
+    /// meantime: each is held by its `Arc` alone and closes.
+    fn take_idle(&self, now: u64) -> Vec<(PoolKey, Arc<SharedPool>)> {
+        let pid = std::process::id();
+        let idle_timeout = millis(self.idle_timeout);
+        let mut entries = lock(&self.entries);
+        let mut last = lock(&self.last);
+        let idle: Vec<PoolKey> = entries
+            .iter()
+            .filter(|(_, entry)| {
+                entry.pid == pid
+                    && Arc::strong_count(&entry.pool) == 1
+                    && now.saturating_sub(entry.pool.last_used.load(Ordering::Relaxed))
+                        >= idle_timeout
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        let mut evicted = Vec::with_capacity(idle.len());
+        for key in idle {
+            if let Some(entry) = entries.remove(&key) {
+                if last
+                    .as_ref()
+                    .is_some_and(|last| Weak::as_ptr(&last.pool) == Arc::as_ptr(&entry.pool))
+                {
+                    *last = None;
+                }
+                evicted.push((key, entry.pool));
+            }
+        }
+        evicted
     }
 
     fn entry(&self, key: &PoolKey, pid: u32) -> Result<Arc<SharedPool>, Error> {
@@ -500,10 +634,11 @@ impl Registry {
     }
 
     /// Starts closing every Pool this process created, then joins every
-    /// manager thread, and forgets inherited ones. The Pools close side by
-    /// side, so this takes about one `connectTimeout` even on a database
-    /// that stopped answering. A Pool that cannot close (a Session still
-    /// out) is reported to `log` and leaked.
+    /// manager thread, evicted Pools' included, and forgets inherited ones.
+    /// The Pools close side by side, so this takes about one
+    /// `connectTimeout` even on a database that stopped answering. A Pool
+    /// that cannot close (a Session still out) is reported to `log` and
+    /// leaked.
     pub fn shutdown(&self, log: &mut dyn FnMut(String)) {
         let pid = std::process::id();
         lock(&self.last).take();
@@ -515,6 +650,13 @@ impl Registry {
                 continue;
             }
             closing.extend(close(&key, entry.pool, log));
+        }
+        for evicted in std::mem::take(&mut *lock(&self.closing)) {
+            if evicted.pid != pid {
+                std::mem::forget(evicted);
+                continue;
+            }
+            closing.push(evicted.handle);
         }
         for handle in closing {
             handle.join();
@@ -554,6 +696,11 @@ fn close(
             None
         }
     }
+}
+
+/// `duration` in whole milliseconds, the registry's clock unit.
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 /// Writes to PHP's error log (the `error_log` INI setting, else the SAPI's
@@ -610,10 +757,48 @@ mod tests {
         }
     }
 
+    /// The idle timeout of the eviction tests.
+    const IDLE_TIMEOUT: Duration = Duration::from_secs(1);
+
+    /// A registry that closes a Pool idle for `idle_timeout` (none with
+    /// zero), checking on every `connect()`.
+    fn registry(idle_timeout: Duration) -> Registry {
+        Registry::new(idle_timeout, Duration::ZERO, |message| {
+            panic!("unexpected log: {message}")
+        })
+    }
+
     /// The Session behind a Lease: (SID, serial#).
     fn id(lease: &Lease) -> (usize, usize) {
         let session = lease.session();
         (session.session_id().unwrap(), session.serial_num().unwrap())
+    }
+
+    /// Whether the Session `(sid, serial)` is logged on, as `observer` sees
+    /// it.
+    fn logged_on(observer: &Lease, (sid, serial): (usize, usize)) -> bool {
+        let count: i64 = observer
+            .session()
+            .query_row(
+                "select count(*) from v$session where sid = :1 and serial# = :2",
+                &[&(sid as i64), &(serial as i64)],
+            )
+            .unwrap()
+            .get(0)
+            .unwrap();
+        count == 1
+    }
+
+    /// Whether the Session logs off within 5 s.
+    fn logs_off(observer: &Lease, session: (usize, usize)) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while logged_on(observer, session) {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        true
     }
 
     /// Runs the tests one at a time. A fork copies every lock as it is: a
@@ -697,7 +882,7 @@ mod tests {
     #[cfg(unix)]
     fn a_forked_child_forgets_the_inherited_pool_and_creates_its_own() {
         let _one = one_at_a_time();
-        let registry = Registry::default();
+        let registry = registry(Duration::ZERO);
         let key = key();
         let inherited = registry.pool(&key.view()).unwrap();
         let parent_session = id(&inherited.acquire().unwrap());
@@ -727,7 +912,7 @@ mod tests {
     fn threads_share_one_pool_and_never_a_session() {
         let _one = one_at_a_time();
         const THREADS: usize = 4;
-        let registry = Registry::default();
+        let registry = registry(Duration::ZERO);
         let key = key();
         let all_held = Barrier::new(THREADS);
 
@@ -761,7 +946,7 @@ mod tests {
     fn shutdown_closes_every_pool_and_joins_its_manager_thread() {
         let _one = one_at_a_time();
         assert!(in_child(|| {
-            let registry = Registry::default();
+            let registry = registry(Duration::ZERO);
             let before = threads();
             for _ in 0..2 {
                 let lease = registry.pool(&key().view()).unwrap().acquire().unwrap();
@@ -785,7 +970,7 @@ mod tests {
         const CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
         let proxy = Proxy::start(&key().dsn);
         assert!(in_child(|| {
-            let registry = Registry::default();
+            let registry = registry(Duration::ZERO);
             let before = threads();
             for n in 0..POOLS {
                 let key = PoolKey {
@@ -875,6 +1060,147 @@ mod tests {
         });
     }
 
+    /// An idle Pool is closed by the next `connect()`, whatever its key,
+    /// and a `connect()` with its key creates a new Pool.
+    #[test]
+    fn the_next_connect_closes_an_idle_pool_and_logs_off_its_sessions() {
+        let _one = one_at_a_time();
+        let registry = registry(IDLE_TIMEOUT);
+        let (idle, busy) = (key(), key());
+        let idle_session = id(&registry.pool(&idle.view()).unwrap().acquire().unwrap());
+
+        thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+        let observer = registry.pool(&busy.view()).unwrap().acquire().unwrap();
+
+        assert!(logs_off(&observer, idle_session));
+        let lease = registry.pool(&idle.view()).unwrap().acquire().unwrap();
+        assert_ne!(id(&lease), idle_session);
+    }
+
+    /// A Pool is never closed under a Connection still open, however long
+    /// ago it connected.
+    #[test]
+    fn a_pool_with_a_session_on_loan_stays_open() {
+        let _one = one_at_a_time();
+        let registry = registry(IDLE_TIMEOUT);
+        let (held, other) = (key(), key());
+        let lease = registry.pool(&held.view()).unwrap().acquire().unwrap();
+        let held_session = id(&lease);
+
+        thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+        let observer = registry.pool(&other.view()).unwrap().acquire().unwrap();
+
+        lease.session().ping().unwrap();
+        drop(lease);
+        assert!(logged_on(&observer, held_session));
+        let again = registry.pool(&held.view()).unwrap().acquire().unwrap();
+        assert_eq!(id(&again), held_session);
+    }
+
+    /// `oracledb.pool_idle_timeout = 0` keeps every Pool.
+    #[test]
+    fn an_idle_timeout_of_zero_closes_no_pool() {
+        let _one = one_at_a_time();
+        let registry = registry(Duration::ZERO);
+        let (idle, other) = (key(), key());
+        let idle_session = id(&registry.pool(&idle.view()).unwrap().acquire().unwrap());
+
+        thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+        let observer = registry.pool(&other.view()).unwrap().acquire().unwrap();
+
+        assert!(logged_on(&observer, idle_session));
+        let again = registry.pool(&idle.view()).unwrap().acquire().unwrap();
+        assert_eq!(id(&again), idle_session);
+    }
+
+    /// The `connect()` that closes an idle Pool never waits for its
+    /// Sessions to log off, even when its database stopped answering.
+    #[test]
+    #[cfg(unix)]
+    fn the_connect_that_closes_a_pool_on_a_silent_database_returns_at_once() {
+        let _one = one_at_a_time();
+        const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+        let proxy = Proxy::start(&key().dsn);
+        assert!(in_child(|| {
+            let registry = registry(IDLE_TIMEOUT);
+            let silent = PoolKey {
+                dsn: proxy.dsn.clone(),
+                connect_timeout: CONNECT_TIMEOUT.as_millis() as i64,
+                ..key()
+            };
+            let other = key();
+            registry.pool(&silent.view()).unwrap().acquire().unwrap();
+            registry.pool(&other.view()).unwrap();
+            proxy.silence();
+            thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+
+            let started = Instant::now();
+            registry.pool(&other.view()).unwrap();
+            let returned_at_once = started.elapsed() < Duration::from_millis(100);
+            // A Pool still open would lend its free Session without a logon.
+            let closed = registry
+                .pool(&silent.view())
+                .and_then(|pool| pool.acquire())
+                .is_err();
+            let mut logged = Vec::new();
+            registry.shutdown(&mut |message| logged.push(message));
+            returned_at_once && closed && logged.is_empty()
+        }));
+    }
+
+    /// A forked child never closes the Pool it inherited, however long it
+    /// has been idle, so the parent's Sessions stay logged on.
+    #[test]
+    #[cfg(unix)]
+    fn a_forked_child_never_evicts_the_pool_it_inherited() {
+        let _one = one_at_a_time();
+        let registry = registry(IDLE_TIMEOUT);
+        let (inherited, other) = (key(), key());
+        let parent_session = id(&registry.pool(&inherited.view()).unwrap().acquire().unwrap());
+
+        assert!(in_child(|| {
+            thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+            registry.pool(&other.view()).unwrap();
+            let mut logged = Vec::new();
+            registry.shutdown(&mut |message| logged.push(message));
+            logged.is_empty()
+        }));
+
+        let lease = registry.pool(&inherited.view()).unwrap().acquire().unwrap();
+        assert_eq!(id(&lease), parent_session);
+        lease.session().ping().unwrap();
+    }
+
+    /// MSHUTDOWN waits for the Pools that are still closing after an
+    /// eviction, so a worker restart leaves no Pool thread running.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn shutdown_joins_the_thread_of_an_evicted_pool_still_closing() {
+        let _one = one_at_a_time();
+        const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+        let proxy = Proxy::start(&key().dsn);
+        assert!(in_child(|| {
+            let registry = registry(IDLE_TIMEOUT);
+            let before = threads();
+            let silent = PoolKey {
+                dsn: proxy.dsn.clone(),
+                connect_timeout: CONNECT_TIMEOUT.as_millis() as i64,
+                ..key()
+            };
+            let other = key();
+            registry.pool(&silent.view()).unwrap().acquire().unwrap();
+            registry.pool(&other.view()).unwrap().acquire().unwrap();
+            let with_pools = settles_at(before + 2);
+            proxy.silence();
+            thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+            registry.pool(&other.view()).unwrap();
+
+            let mut logged = Vec::new();
+            registry.shutdown(&mut |message| logged.push(message));
+            with_pools && settles_at(before) && logged.is_empty()
+        }));
+    }
+
     /// A Pool that cannot close at MSHUTDOWN (a Session still out) is logged
     /// and leaked, never waited for.
     #[test]
@@ -882,7 +1208,7 @@ mod tests {
     fn a_pool_that_cannot_close_is_logged_and_leaked() {
         let _one = one_at_a_time();
         assert!(in_child(|| {
-            let registry = Registry::default();
+            let registry = registry(Duration::ZERO);
             let before = threads();
             let lease = registry.pool(&key().view()).unwrap().acquire().unwrap();
             let mut logged = Vec::new();

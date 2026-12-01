@@ -255,6 +255,12 @@ describe('idle sessions', function (): void {
     })->group('slow');
 });
 
+describe('idle pools', function (): void {
+    it('sets the idle timeout to 600 seconds by default', function (): void {
+        expect(\ini_get('oracledb.pool_idle_timeout'))->toBe('600');
+    });
+});
+
 describe('release', function (): void {
     it('makes no round trip when no transaction is open', function (Closure $work): void {
         $fields = $this->ownPool() + ['maxConnections' => 1];
