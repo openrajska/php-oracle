@@ -55,7 +55,7 @@ dataset('writes', function () {
  * @return iterable<string, array{string, Closure(): array<string, mixed>}>
  */
 dataset('unreadable blocks', function () {
-    yield 'out cursor' => ['begin insert into tx_rows (id) values (1); open :c for select 1 a, 1 a from dual; end;', fn (): array => ['c' => new Out\Cursor()]];
+    yield 'out cursor' => ['begin insert into tx_rows (id) values (1); open :c for select 1 a, 1 a from dual; end;', fn (): array => ['c' => new Out\RefCursor()]];
     yield 'implicit result' => ['declare c sys_refcursor; begin insert into tx_rows (id) values (1); open c for select 1 a, 1 a from dual; dbms_sql.return_result(c); end;', fn (): array => []];
 });
 

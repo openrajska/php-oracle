@@ -35,7 +35,7 @@ enum Type: string
     case Blob = 'blob';
     case Json = 'json';
     case Vector = 'vector';
-    case Cursor = 'cursor';
+    case RefCursor = 'refCursor';
     case Object = 'object';
     case Collection = 'collection';
     case AssociativeArray = 'associativeArray';

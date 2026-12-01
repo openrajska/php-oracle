@@ -10,7 +10,7 @@
 //!   its column's type;
 //! - a typed bind keeps its class (and direction, and Object type) down its
 //!   column, and a column of typed binds takes no plain value;
-//! - a REF CURSOR (`Out\Cursor`) is refused, and so is a query.
+//! - a REF CURSOR (`Out\RefCursor`) is refused, and so is a query.
 //!
 //! The call is atomic. Rows that fail do not stop the call (C3): their
 //! errors come back together, and the Extension then rolls back what the

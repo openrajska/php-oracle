@@ -89,7 +89,7 @@ dataset('connectionResults', function () {
         return $cursor->all(...);
     }];
     yield 'a REF CURSOR' => [static function (Connection $connection): Closure {
-        $cursor = $connection->run('begin open :c for select 1 from dual; end;', ['c' => new Out\Cursor()])->out('c')->cursor();
+        $cursor = $connection->run('begin open :c for select 1 from dual; end;', ['c' => new Out\RefCursor()])->out('c')->cursor();
 
         return $cursor->all(...);
     }];

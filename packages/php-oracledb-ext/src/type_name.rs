@@ -36,7 +36,7 @@ static NAMES: [(&DbType, &str); 28] = [
     (DB_TYPE_BLOB, "blob"),
     (DB_TYPE_JSON, "json"),
     (DB_TYPE_VECTOR, "vector"),
-    (DB_TYPE_CURSOR, "cursor"),
+    (DB_TYPE_CURSOR, "refCursor"),
     (DB_TYPE_LONG, "long"),
     (DB_TYPE_LONG_RAW, "longRaw"),
     (DB_TYPE_BFILE, "bfile"),

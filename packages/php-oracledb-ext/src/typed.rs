@@ -76,7 +76,7 @@ impl Typed {
         self.reads_as
     }
 
-    /// Whether it is a REF CURSOR (`Out\Cursor`, `InOut\Cursor`).
+    /// Whether it is a REF CURSOR (`Out\RefCursor`).
     pub fn is_cursor(&self) -> bool {
         self.value.db_type() == DB_TYPE_CURSOR
     }
@@ -150,8 +150,7 @@ pub fn read(name: &str, object: &ZendObject, describe: &Describe<'_>) -> Result<
         "binaryDouble" => Box::new(scalar(name, value, "an int or a float", float)?),
         "boolean" => Box::new(scalar(name, value, "a bool", Zval::bool)?),
         // A REF CURSOR goes as NULL, and the server opens it.
-        "cursor" if value.is_null() => Box::new(DB_TYPE_CURSOR),
-        "cursor" => return Err(cursor_in(name)),
+        "refCursor" => Box::new(DB_TYPE_CURSOR),
         // NULL of the LOB type: the server sends back a locator (a
         // temporary LOB for a PL/SQL value). An IN or IN OUT value binds as
         // the temporary LOB it is written into (`temp`).
@@ -335,7 +334,7 @@ fn size(direction: Direction) -> usize {
 /// A Cursor passed back to the server: later (spec #32 §1).
 pub fn cursor_in(name: &str) -> Error {
     Error::unsupported(format!(
-        "Bind '{name}': passing a Cursor back to the server is not supported yet; bind a REF CURSOR with Out\\Cursor or InOut\\Cursor and let the server open it."
+        "Bind '{name}': passing a Cursor back to the server is not supported yet; bind a REF CURSOR with Out\\RefCursor and let the server open it."
     ))
 }
 

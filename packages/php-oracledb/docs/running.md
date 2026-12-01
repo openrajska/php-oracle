@@ -99,7 +99,7 @@ Round trip, so a name never injects SQL.
 $execution = $connection->procedure('billing.close_month', [
     'month_start' => new In\Date(new DateTimeImmutable('first day of next month')),
     'closed' => new Out\Number(),
-    'orders' => new Out\Cursor(),
+    'orders' => new Out\RefCursor(),
 ]);
 
 $closed = $execution->out('closed')->int();
@@ -116,10 +116,10 @@ $total = $connection->function('billing.order_total', ['order_id' => 1])->number
 
 The terminals mirror the [bind classes](binds.md#typed-binds): `varchar()`,
 `number()`, `boolean()`, `date()`, `timestampTz()`, `clob()`, `json()`,
-`cursor()`, `struct('type')`, `collection('type')` and the rest. They read only
-the return value, so `function()` refuses an `Out\` or `InOut\` bind before
-any Round trip. A function that also has OUT parameters is called through
-`run()` with an Anonymous block:
+`refCursor()`, `struct('type')`, `collection('type')` and the rest. They read
+only the return value, so `function()` refuses an `Out\` or `InOut\` bind
+before any Round trip. A function that also has OUT parameters is called
+through `run()` with an Anonymous block:
 
 ```php no-run
 $execution = $connection->run('BEGIN :total := billing.total_with_tax(:order_id, :tax); END;', [
@@ -159,8 +159,8 @@ one per returned row.
 
 ## REF CURSORs
 
-A REF CURSOR from an OUT or IN OUT bind (`Out\Cursor`, `InOut\Cursor`),
-a function's return (`->cursor()`) or a `CURSOR()` column arrives as a
+A REF CURSOR from an OUT or IN OUT parameter (`Out\RefCursor`), a
+function's return (`->refCursor()`) or a `CURSOR()` column arrives as a
 Cursor. Several from one Call can be read in any order, interleaved.
 
 ```php

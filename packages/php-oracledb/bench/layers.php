@@ -126,11 +126,11 @@ $work = [
         'native constant 1 (protocol floor)' => static fn (): int => $nativeRows($native->execute('select 1 from bench_rows', [], $nativeOptions())),
     ]],
     'REF CURSOR 1k × 5' => [200, [
-        'native' => static fn (): int => $nativeOutRows($native->execute(SQL_CURSOR, ['rc' => new Out\Cursor(), 'n' => CURSOR_ROWS], $nativeOptions()), 'rc'),
-        'driver' => static fn (): int => $driverRows($driver->execute(SQL_CURSOR, ['rc' => new Out\Cursor(), 'n' => CURSOR_ROWS], $driverOptions)->outValues()['rc'][0]),
-        'core run()' => static fn (): int => count($core->run(SQL_CURSOR, ['rc' => new Out\Cursor(), 'n' => CURSOR_ROWS])->out('rc')->cursor()->all()),
-        'core function()' => static fn (): int => count($core->function('bench_items_cursor', ['p_limit' => CURSOR_ROWS])->cursor()->all()),
-        'native, fast opt-ins' => static fn (): int => $nativeOutRows($native->execute(SQL_CURSOR, ['rc' => new Out\Cursor(), 'n' => CURSOR_ROWS], $nativeOptions(['numbers' => 'float', 'temporals' => 'string'])), 'rc'),
+        'native' => static fn (): int => $nativeOutRows($native->execute(SQL_CURSOR, ['rc' => new Out\RefCursor(), 'n' => CURSOR_ROWS], $nativeOptions()), 'rc'),
+        'driver' => static fn (): int => $driverRows($driver->execute(SQL_CURSOR, ['rc' => new Out\RefCursor(), 'n' => CURSOR_ROWS], $driverOptions)->outValues()['rc'][0]),
+        'core run()' => static fn (): int => count($core->run(SQL_CURSOR, ['rc' => new Out\RefCursor(), 'n' => CURSOR_ROWS])->out('rc')->cursor()->all()),
+        'core function()' => static fn (): int => count($core->function('bench_items_cursor', ['p_limit' => CURSOR_ROWS])->refCursor()->all()),
+        'native, fast opt-ins' => static fn (): int => $nativeOutRows($native->execute(SQL_CURSOR, ['rc' => new Out\RefCursor(), 'n' => CURSOR_ROWS], $nativeOptions(['numbers' => 'float', 'temporals' => 'string'])), 'rc'),
     ]],
     'LOBs 1k × (CLOB + BLOB)' => [20, [
         'native inline' => static fn (): int => $nativeRows($native->execute(SQL_LOBS, [], $nativeOptions(['lobs' => 'inline']))),

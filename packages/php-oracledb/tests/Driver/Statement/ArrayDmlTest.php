@@ -105,7 +105,7 @@ dataset('refusals', function () {
     yield 'a typed direction changing' => ['begin :x := :x; end;', [['x' => new InOut\Number(1)], ['x' => new In\Number(2)]], "Row 1, bind 'x': In\Number, but row 0 made the column InOut\Number; a column takes one type (an int and a float mix as NUMBER)."];
     yield 'a plain value in a typed column' => [INSERT, [$row(new In\Number(1)), $row(2)], "Row 1, bind 'id': an int, but row 0 made the column In\Number; a column takes one type (an int and a float mix as NUMBER)."];
     yield 'a plain null in a typed column' => [INSERT, [$row(null), $row(new In\Number(2))], "Row 0, bind 'id': a plain null in a column of In\Number; bind the NULL with that typed bind too."];
-    yield 'Out\Cursor' => ['begin open :c for select 1 from dual; end;', [['c' => new Out\Cursor()]], "Row 0, bind 'c': runMany() cannot bring back a REF CURSOR; run the block with run() for each row."];
+    yield 'Out\RefCursor' => ['begin open :c for select 1 from dual; end;', [['c' => new Out\RefCursor()]], "Row 0, bind 'c': runMany() cannot bring back a REF CURSOR; run the block with run() for each row."];
     yield 'a query' => ['select :id from dual', [['id' => 1]], 'runMany() runs DML or PL/SQL, and this statement is a query; read rows with select().'];
     yield 'a bind error' => [INSERT, [$row(1), $row([2])], "Row 1: Bind 'id': an array does not bind by itself; use In\Json or a typed bind."];
     yield 'a missing placeholder' => [INSERT, [['id' => 1, 'code' => 'a']], "Placeholder :QTY has no bind; add it to the binds, keyed 'qty'."];

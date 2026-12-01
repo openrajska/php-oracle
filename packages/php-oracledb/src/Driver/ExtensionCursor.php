@@ -16,7 +16,7 @@ use Rajska\Oracle\Database\Extension\Lob;
 final class ExtensionCursor implements Cursor
 {
     /** The column types whose cells are handles (a LOB is a string under `LobMode::Inline`). */
-    private const array HANDLES = ['cursor', 'clob', 'nClob', 'blob'];
+    private const array HANDLES = ['refCursor', 'clob', 'nClob', 'blob'];
 
     /**
      * The positions of the handle columns (nested `CURSOR()`, CLOB, NCLOB,

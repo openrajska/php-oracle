@@ -125,7 +125,7 @@ $total = $connection->function('billing.order_total', ['order_id' => 1])->number
 $execution = $connection->procedure('billing.close_month', [
     'month_start' => new In\Date(new DateTimeImmutable('first day of this month')),
     'closed' => new Out\Number(),
-    'orders' => new Out\Cursor(),
+    'orders' => new Out\RefCursor(),
 ]);
 $closed = $execution->out('closed')->int();
 $closedOrders = $execution->out('orders')->cursor()->all();

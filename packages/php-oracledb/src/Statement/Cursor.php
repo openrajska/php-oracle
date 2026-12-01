@@ -174,7 +174,7 @@ final class Cursor implements IteratorAggregate
             $keys = array_keys($rows[0]);
             $this->handles = [];
             foreach ($this->driver->columns() as $position => $column) {
-                if (\in_array($column['type'], [Type::Cursor->value, Type::Clob->value, Type::NClob->value, Type::Blob->value], true)) {
+                if (\in_array($column['type'], [Type::RefCursor->value, Type::Clob->value, Type::NClob->value, Type::Blob->value], true)) {
                     $this->handles[] = $keys[$position];
                 }
             }

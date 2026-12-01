@@ -56,7 +56,7 @@ dataset('cursorKinds', function () {
         return $cursor;
     }, 3];
     yield 'a ref cursor' => [static function (Session $c, Options $o) use ($levels): Cursor {
-        $cursor = $c->execute("begin open :o for $levels; end;", ['o' => new Out\Cursor()], $o)->outValues()['o'][0] ?? null;
+        $cursor = $c->execute("begin open :o for $levels; end;", ['o' => new Out\RefCursor()], $o)->outValues()['o'][0] ?? null;
         assert($cursor instanceof Cursor);
 
         return $cursor;

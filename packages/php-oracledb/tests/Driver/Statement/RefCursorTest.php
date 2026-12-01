@@ -5,7 +5,6 @@ declare(strict_types = 1);
 namespace Rajska\Oracle\Database\Tests\Driver\Statement\RefCursorTest;
 
 use Closure;
-use Rajska\Oracle\Database\Binds\InOut;
 use Rajska\Oracle\Database\Binds\Out;
 use Rajska\Oracle\Database\Contracts\Driver\Cursor;
 use Rajska\Oracle\Database\Contracts\Driver\Response;
@@ -110,11 +109,11 @@ beforeEach(function (): void {
  */
 dataset('dateCursors', function () {
     $objects = ['+2026-01-01 00:00:00.000000 UTC', '+2026-01-01 01:00:00.000000 UTC'];
-    yield 'a function return' => ['begin :o := ref_cursors.items(2); end;', ['o' => new Out\Cursor()], 'o', TemporalMode::Object, $objects];
-    yield 'a strongly typed OUT' => ['begin ref_cursors.typed_cursor(2, :o); end;', ['o' => new Out\Cursor()], 'o', TemporalMode::String, ['2026-01-01 00:00:00', '2026-01-01 01:00:00']];
+    yield 'a function return' => ['begin :o := ref_cursors.items(2); end;', ['o' => new Out\RefCursor()], 'o', TemporalMode::Object, $objects];
+    yield 'a strongly typed OUT' => ['begin ref_cursors.typed_cursor(2, :o); end;', ['o' => new Out\RefCursor()], 'o', TemporalMode::String, ['2026-01-01 00:00:00', '2026-01-01 01:00:00']];
     yield 'one of several OUTs' => [
         'begin ref_cursors.two_cursors(2, :items, :categories, :total); end;',
-        ['items' => new Out\Cursor(), 'categories' => new Out\Cursor(), 'total' => new Out\Number()],
+        ['items' => new Out\RefCursor(), 'categories' => new Out\RefCursor(), 'total' => new Out\Number()],
         'items',
         TemporalMode::Object,
         $objects,
@@ -138,7 +137,7 @@ dataset('nestedReads', function () {
  */
 dataset('cursorKinds', function () {
     $options = TestCase::options();
-    yield 'REF CURSOR' => [static fn (Session $c): Response => $c->execute('begin open :o for select id from ref_categories; end;', ['o' => new Out\Cursor()], $options)];
+    yield 'REF CURSOR' => [static fn (Session $c): Response => $c->execute('begin open :o for select id from ref_categories; end;', ['o' => new Out\RefCursor()], $options)];
     yield 'nested cursor' => [static fn (Session $c): mixed => $c->execute(NESTED, [], $options)->cursor()?->fetchBatch()];
     yield 'Implicit result' => [static fn (Session $c): Response => $c->execute(
         'declare c sys_refcursor; begin open c for select id from ref_categories; dbms_sql.return_result(c); end;',
@@ -153,7 +152,7 @@ describe('ref cursors', function (): void {
 
         $execution = $connection->execute(
             'begin open :o for select id, name, price from ref_items where id <= :n order by id; end;',
-            ['o' => new Out\Cursor(), 'n' => 3],
+            ['o' => new Out\RefCursor(), 'n' => 3],
             $this->options(),
         );
 
@@ -164,26 +163,14 @@ describe('ref cursors', function (): void {
         ]);
     });
 
-    it('is opened by the server through an in out bind', function (): void {
-        $connection = $this->connect();
-
-        $execution = $connection->execute(
-            'begin open :io for select name from ref_categories where id <= 2 order by id; end;',
-            ['io' => new InOut\Cursor()],
-            $this->options(),
-        );
-
-        expect(drain(cursor($execution, 'io')))->toBe([['NAME' => 'Plain'], ['NAME' => 'Ação']]);
-    });
-
     it('arrives as a driver cursor with its columns from a function return', function (): void {
         $connection = $this->connect();
 
-        $execution = $connection->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\Cursor()], $this->options());
+        $execution = $connection->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\RefCursor()], $this->options());
 
         $columns = cursor($execution, 'o')->columns();
         expect(array_column($columns, 'name'))->toBe(['ID', 'NAME', 'ITEMS'])
-            ->and(array_column($columns, 'type'))->toBe(['number', 'varchar', 'cursor']);
+            ->and(array_column($columns, 'type'))->toBe(['number', 'varchar', 'refCursor']);
     });
 
     it('reads in full with a date column', function (string $sql, array $binds, string $name, TemporalMode $temporals, array $expected): void {
@@ -199,7 +186,7 @@ describe('ref cursors', function (): void {
 
     it('fails on its first read when unopened and the connection goes on', function (): void {
         $connection = $this->connect();
-        $execution = $connection->execute('declare c sys_refcursor; begin :o := c; end;', ['o' => new Out\Cursor()], $this->options());
+        $execution = $connection->execute('declare c sys_refcursor; begin :o := c; end;', ['o' => new Out\RefCursor()], $this->options());
 
         $read = static fn (): array => cursor($execution, 'o')->fetchBatch();
 
@@ -214,7 +201,7 @@ describe('ref cursors', function (): void {
         $connection = $this->connect();
         $execution = $connection->execute(
             'begin open :o for select id, name from ref_categories where 1 = 0; end;',
-            ['o' => new Out\Cursor()],
+            ['o' => new Out\RefCursor()],
             $this->options(),
         );
         $cursor = cursor($execution, 'o');
@@ -287,7 +274,7 @@ describe('cursors of every kind', function (): void {
             rowShape: RowShape::List,
             keyCase: KeyCase::Lower,
         );
-        $execution = $this->connect()->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\Cursor()], $options);
+        $execution = $this->connect()->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\RefCursor()], $options);
         $categories = cursor($execution, 'o');
 
         $batch = $categories->fetchBatch();

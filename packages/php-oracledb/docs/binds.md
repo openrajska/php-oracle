@@ -117,7 +117,7 @@ new InOut\Clob($text);      // IN OUT: sends the value, reads it back
 | `Clob`, `NClob`, `Blob` | `string`, an open stream, `null` |
 | `Json` | anything JSON can encode |
 | `Vector` | a `list` of numbers and a `VectorFormat`, or a `SparseVector` |
-| `Cursor` | no `In\Cursor` yet: `Out\Cursor`, and `InOut\Cursor` sent as NULL |
+| `RefCursor` | only `Out\RefCursor`, sent as NULL, for an OUT or an IN OUT REF CURSOR parameter |
 | `Struct`, `Collection`, `Indexed` | the type name and an array (below); `Out\` takes the type name |
 
 `NVarchar` and `NChar` bind in the national character set, for NVARCHAR2 and

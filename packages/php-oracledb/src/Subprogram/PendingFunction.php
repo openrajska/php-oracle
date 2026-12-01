@@ -220,9 +220,9 @@ final readonly class PendingFunction
      * The returned REF CURSOR, a lazy Cursor with the Call's options; never
      * null.
      */
-    public function cursor(): Cursor
+    public function refCursor(): Cursor
     {
-        return ($this->run)(new Out\Cursor())->cursor();
+        return ($this->run)(new Out\RefCursor())->cursor();
     }
 
     /**

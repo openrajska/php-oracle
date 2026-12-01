@@ -143,7 +143,7 @@ describe('anydata', function (): void {
 function cursorOf(string $kind, Session $connection, string $sql): array
 {
     if ($kind === 'REF CURSOR') {
-        $cursor = $connection->execute("begin open :c for $sql; end;", ['c' => new Out\Cursor()], TestCase::options())->outValues()['c'][0] ?? null;
+        $cursor = $connection->execute("begin open :c for $sql; end;", ['c' => new Out\RefCursor()], TestCase::options())->outValues()['c'][0] ?? null;
         assert($cursor instanceof CursorContract);
 
         return [$cursor, null];

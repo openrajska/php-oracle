@@ -49,15 +49,17 @@ beforeEach(function (): void {
         SQL);
     schema()->run(<<<'SQL'
         create package ref_cursors as
-            -- io_label gains a '!'; io_names holds the names of categories 1 and 2.
+            -- io_label gains a '!'.
             procedure report(
                 p_limit number,
                 io_label in out varchar2,
                 o_items out sys_refcursor,
                 o_categories out sys_refcursor,
-                o_total out number,
-                io_names in out sys_refcursor
+                o_total out number
             );
+
+            -- io_names holds the names of categories 1 and 2.
+            procedure names(io_names in out sys_refcursor);
 
             -- Each category with a CURSOR() column of its first 4 items.
             function categories_with_items return sys_refcursor;
@@ -70,14 +72,17 @@ beforeEach(function (): void {
                 io_label in out varchar2,
                 o_items out sys_refcursor,
                 o_categories out sys_refcursor,
-                o_total out number,
-                io_names in out sys_refcursor
+                o_total out number
             ) is
             begin
                 io_label := io_label || '!';
                 open o_items for select id, name, price from ref_items where id <= p_limit order by id;
                 open o_categories for select id, name from ref_categories order by id;
                 select count(*) into o_total from ref_items;
+            end;
+
+            procedure names(io_names in out sys_refcursor) is
+            begin
                 open io_names for select name from ref_categories where id <= 2 order by id;
             end;
 
@@ -99,11 +104,11 @@ beforeEach(function (): void {
 });
 
 /**
- * @return iterable<string, array{Closure(Cursor): mixed}>
+ * @return iterable<string, array{Closure(Connection): Cursor}>
  */
-dataset('cursorsBoundBack', function () {
-    yield 'as a plain value' => [static fn (Cursor $cursor): Cursor => $cursor];
-    yield 'through InOut\Cursor' => [static fn (Cursor $cursor): InOut\Cursor => new InOut\Cursor($cursor)];
+dataset('in out ref cursor calls', function () {
+    yield 'procedure()' => [static fn (Connection $connection): Cursor => $connection->procedure('ref_cursors.names', ['io_names' => new Out\RefCursor()])->out('io_names')->cursor()];
+    yield 'run()' => [static fn (Connection $connection): Cursor => $connection->run('begin ref_cursors.names(:io_names); end;', ['io_names' => new Out\RefCursor()])->out('io_names')->cursor()];
 });
 
 /**
@@ -128,9 +133,14 @@ describe('ref cursors', function (): void {
 
         expect($execution->out('o_items')->cursor())->toBe($items)
             ->and($execution->out('io_label')->string())->toBe('total!')
-            ->and($execution->out('o_total')->int())->toBe(250)
-            ->and($execution->out('io_names')->cursor()->all())->toBe([['NAME' => 'Plain'], ['NAME' => 'Ação']]);
+            ->and($execution->out('o_total')->int())->toBe(250);
     });
+
+    it('gives the ref cursor the server opened for an in out parameter', function (Closure $call): void {
+        $cursor = nested($call($this->connection));
+
+        expect($cursor->all())->toBe([['NAME' => 'Plain'], ['NAME' => 'Ação']]);
+    })->with('in out ref cursor calls');
 
     it('reads the ref cursors of one call interleaved', function (): void {
         $execution = report($this->connection);
@@ -153,7 +163,7 @@ describe('ref cursors', function (): void {
     });
 
     it('gives the ref cursor of a function as a cursor', function (): void {
-        $categories = $this->connection->function('ref_cursors.categories_with_items')->cursor();
+        $categories = $this->connection->function('ref_cursors.categories_with_items')->refCursor();
 
         $items = [];
         foreach ($categories as $category) {
@@ -166,7 +176,7 @@ describe('ref cursors', function (): void {
     });
 
     it('reads a ref cursor out value as a cursor through value', function (): void {
-        $execution = $this->connection->run('begin open :c for select 1 from dual; end;', ['c' => new Out\Cursor()]);
+        $execution = $this->connection->run('begin open :c for select 1 from dual; end;', ['c' => new Out\RefCursor()]);
 
         $cursor = $execution->out('c')->value();
 
@@ -175,7 +185,7 @@ describe('ref cursors', function (): void {
 
     it('names the right getter when read with the wrong one', function (Closure $read, string $message): void {
         $execution = $this->connection->run('begin open :c for select 1 from dual; :n := 5; end;', [
-            'c' => new Out\Cursor(),
+            'c' => new Out\RefCursor(),
             'n' => new Out\Number(),
         ]);
 
@@ -184,17 +194,17 @@ describe('ref cursors', function (): void {
         expect($call)->toThrow(UsageException::class, $message);
     })->with('cursorGetterMistakes');
 
-    it('fails before any round trip when a cursor is bound back to the server', function (Closure $bind): void {
+    it('fails before any round trip when a cursor is bound back to the server', function (): void {
         $sid = $this->sid($this->connection);
-        $cursor = $this->connection->function('ref_cursors.categories_with_items')->cursor();
+        $cursor = $this->connection->function('ref_cursors.categories_with_items')->refCursor();
 
-        $trips = roundTrips($sid, function () use ($bind, $cursor): void {
-            expect(fn () => $this->connection->run('declare c sys_refcursor := :c; begin null; end;', ['c' => $bind($cursor)]))
-                ->toThrow(UnsupportedException::class, "Bind 'c': passing a Cursor back to the server is not supported yet");
+        $trips = roundTrips($sid, function () use ($cursor): void {
+            expect(fn () => $this->connection->run('declare c sys_refcursor := :c; begin null; end;', ['c' => $cursor]))
+                ->toThrow(UnsupportedException::class, "Bind 'c': passing a Cursor back to the server is not supported yet; bind a REF CURSOR with Out\\RefCursor and let the server open it.");
         });
 
         expect($trips)->toBe(0);
-    })->with('cursorsBoundBack');
+    });
 });
 
 describe('nested cursors', function (): void {
@@ -206,11 +216,11 @@ describe('nested cursors', function (): void {
             keyCase: KeyCase::Lower,
         );
 
-        $categories = $this->connection->function('ref_cursors.categories_with_items', options: $options)->cursor();
+        $categories = $this->connection->function('ref_cursors.categories_with_items', options: $options)->refCursor();
 
         [$id, $name, $items] = $categories->getIterator()->current();
         expect(array_map(static fn (Column $column): string => $column->name, $categories->columns()))->toBe(['id', 'name', 'items'])
-            ->and($categories->columns()[2]->type)->toBe(Type::Cursor)
+            ->and($categories->columns()[2]->type)->toBe(Type::RefCursor)
             ->and([$id, $name])->toBe([1, 'Plain'])
             ->and(nested($items)->all())->toBe([[1, 'Item 0001', 1.25], [6, 'Item 0006', 7.5], [11, 'Item 0011', 13.75], [16, 'Item 0016', 20]]);
     });
@@ -252,10 +262,9 @@ function report(Connection $connection): Execution
     return $connection->procedure('ref_cursors.report', [
         'p_limit' => 250,
         'io_label' => new InOut\Varchar('total'),
-        'o_items' => new Out\Cursor(),
-        'o_categories' => new Out\Cursor(),
+        'o_items' => new Out\RefCursor(),
+        'o_categories' => new Out\RefCursor(),
         'o_total' => new Out\Number(),
-        'io_names' => new InOut\Cursor(),
     ]);
 }
 

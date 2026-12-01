@@ -147,6 +147,6 @@ mix as an exact NUMBER; any other mix fails, naming the row and bind); a
 string over 32767 bytes makes its whole column CLOB; a typed bind keeps its
 class down its column; an all-null column binds as NULL.
 
-`runMany()` refuses a query, `Out\Cursor` and a block that returns
+`runMany()` refuses a query, `Out\RefCursor` and a block that returns
 Implicit results. A PL/SQL block runs too, but stops at its first failing row
 with that row's server error instead of a row list.

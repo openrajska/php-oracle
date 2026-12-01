@@ -81,7 +81,7 @@ $handler = static function () use ($context, $config, $heldConfig, &$held, &$i):
 
             return core_scalar($connection, $i);
         })(),
-        'cursor' => count($connection->function('bench_items_cursor', ['p_limit' => CURSOR_ROWS])->cursor()->all()),
+        'cursor' => count($connection->function('bench_items_cursor', ['p_limit' => CURSOR_ROWS])->refCursor()->all()),
         'fetch' => count($connection->select(SQL_FETCH)->all()),
     };
     if ($driver === 'core-held') {

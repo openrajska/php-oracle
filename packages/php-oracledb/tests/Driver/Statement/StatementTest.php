@@ -287,7 +287,7 @@ describe('column descriptions', function (): void {
             column('SPARSE', 'vector', vectorDimensions: 10, vectorFormat: 'float64', sparse: true),
             column('POINT', 'object', objectType: "$schema.STATEMENT_POINT"),
             column('NUMBERS', 'collection', objectType: "$schema.STATEMENT_NUMBERS"),
-            column('NESTED', 'cursor'),
+            column('NESTED', 'refCursor'),
             column('LOCATOR', 'bfile'),
         ]);
         $cursor->close();
@@ -450,7 +450,7 @@ function refCursor(Session $connection): Cursor
 {
     $values = $connection->execute(
         'begin open :o for select level as n from dual connect by level <= 3; end;',
-        ['o' => new Out\Cursor()],
+        ['o' => new Out\RefCursor()],
         TestCase::options(),
     )->outValues();
     $cursor = $values['o'][0] ?? null;

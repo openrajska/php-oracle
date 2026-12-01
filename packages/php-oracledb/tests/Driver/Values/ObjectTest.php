@@ -276,7 +276,7 @@ describe('reading objects', function (): void {
         $connection = $this->connect();
         $query = 'select * from obj_shapes order by id';
         $cursor = $kind === 'REF CURSOR'
-            ? $connection->execute("begin open :o for $query; end;", ['o' => new Out\Cursor()], $this->options())->outValues()['o'][0]
+            ? $connection->execute("begin open :o for $query; end;", ['o' => new Out\RefCursor()], $this->options())->outValues()['o'][0]
             : $connection->execute("declare c sys_refcursor; begin open c for $query; dbms_sql.return_result(c); end;", [], $this->options())->implicitResults()[0];
         assert($cursor instanceof CursorContract);
 

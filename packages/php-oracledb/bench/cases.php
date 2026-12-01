@@ -388,13 +388,13 @@ function bench_cases(): array
     $add('dates.oci8.exact', 'oci8', 5, 50, FETCH_ROWS, static fn (BenchContext $x): Closure => static fn (): array => oci8_drain(oci8_query($x->oci8(), SQL_DATES), 'all', 'exact'));
 
     // (c) A Call returning a REF CURSOR of 1k rows x 5 columns: bench_items_cursor.
-    $add('cursor.core.function-all', 'core', 50, 300, CURSOR_ROWS, static fn (BenchContext $x): Closure => static fn (): array => $x->core()->function('bench_items_cursor', ['p_limit' => CURSOR_ROWS])->cursor()->all());
-    $add('cursor.core.function-row', 'core', 50, 300, CURSOR_ROWS, static fn (BenchContext $x): Closure => static fn (): int => core_each($x->core()->function('bench_items_cursor', ['p_limit' => CURSOR_ROWS])->cursor()));
-    $add('cursor.core.run-all', 'core', 50, 300, CURSOR_ROWS, static fn (BenchContext $x): Closure => static fn (): array => $x->core()->run(SQL_CURSOR, ['rc' => new Out\Cursor(), 'n' => CURSOR_ROWS])->out('rc')->cursor()->all());
+    $add('cursor.core.function-all', 'core', 50, 300, CURSOR_ROWS, static fn (BenchContext $x): Closure => static fn (): array => $x->core()->function('bench_items_cursor', ['p_limit' => CURSOR_ROWS])->refCursor()->all());
+    $add('cursor.core.function-row', 'core', 50, 300, CURSOR_ROWS, static fn (BenchContext $x): Closure => static fn (): int => core_each($x->core()->function('bench_items_cursor', ['p_limit' => CURSOR_ROWS])->refCursor()));
+    $add('cursor.core.run-all', 'core', 50, 300, CURSOR_ROWS, static fn (BenchContext $x): Closure => static fn (): array => $x->core()->run(SQL_CURSOR, ['rc' => new Out\RefCursor(), 'n' => CURSOR_ROWS])->out('rc')->cursor()->all());
     $add('cursor.core.fast-all', 'core', 50, 300, CURSOR_ROWS, static function (BenchContext $x): Closure {
         $options = new Options(values: fast());
 
-        return static fn (): array => $x->core()->function('bench_items_cursor', ['p_limit' => CURSOR_ROWS], $options)->cursor()->all();
+        return static fn (): array => $x->core()->function('bench_items_cursor', ['p_limit' => CURSOR_ROWS], $options)->refCursor()->all();
     });
     foreach (['raw-all', 'exact-all', 'float-all', 'raw-row', 'exact-row'] as $variant) {
         [$mapping, $mode] = explode('-', $variant);
@@ -540,7 +540,7 @@ function bench_comparisons(): array
         $c('Numbers 10k × 4, `Float` vs oci8 strings', 'numbers.core.float', 'numbers.oci8.raw', false),
         $c('Dates 10k × 2, `Object`', 'dates.core.object', 'dates.oci8.exact', true),
         $c('Dates 10k × 2, `String`', 'dates.core.string', 'dates.oci8.raw', true),
-        $c('REF CURSOR 1k, `function()->cursor()->all()`', 'cursor.core.function-all', 'cursor.oci8.exact-all', true, '1.21× (typed all)'),
+        $c('REF CURSOR 1k, `function()->refCursor()->all()`', 'cursor.core.function-all', 'cursor.oci8.exact-all', true, '1.21× (typed all)'),
         $c('REF CURSOR 1k, `foreach`', 'cursor.core.function-row', 'cursor.oci8.exact-row', true, '1.27× (typed row)'),
         $c('REF CURSOR 1k, `run()` block', 'cursor.core.run-all', 'cursor.oci8.exact-all', true),
         $c('REF CURSOR 1k, fast opt-ins', 'cursor.core.fast-all', 'cursor.oci8.float-all', true),
