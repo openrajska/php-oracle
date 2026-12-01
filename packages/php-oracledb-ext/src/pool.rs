@@ -28,7 +28,8 @@ const PING_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Run on every new Session, before its first use: ORA-00001 would
 /// otherwise carry an ORA-03301 line with the row's values (spec #32,
-/// amendment to §11 / §12).
+/// amendment to §11 / §12). A pooled Session runs it through the crate's
+/// session callback, on its first loan.
 const SESSION_SETUP: &str = "alter session set error_message_details = off";
 
 /// The Pool key: exactly the fields of `$pool` (spec #32 §3). Durations are
@@ -199,7 +200,8 @@ impl PoolKey {
             .set_ping_interval(Some(PING_INTERVAL))
             .set_time_zone(&self.time_zone)
             .set_cclass(self.connection_class())
-            .set_transport_connect_timeout(self.connect_timeout()?);
+            .set_transport_connect_timeout(self.connect_timeout()?)
+            .set_session_callback(|session| session.execute(SESSION_SETUP, &[]).map(drop));
         if let Some(dir) = &config_dir {
             config = config.set_config_dir(dir);
         }
@@ -243,14 +245,15 @@ pub struct Lease {
     // Ended in Drop, before `permit` frees.
     session: Option<oracledb::Connection>,
     permit: Option<Permit>,
-    notes: Arc<SessionNotes>,
+    notes: Arc<TypeNotes>,
 }
 
-/// What the Extension learns about a Session while using it, kept with the
-/// Session across loans, as the crate keeps its type descriptions (spec #32
-/// §7: described on first use, cached per Session, never invalidated).
+/// What the Extension learns about the database's types while using a
+/// Session, shared by every Session of its Pool (spec #32 §7: described on
+/// first use, cached per Pool, never invalidated). A Standalone Connection
+/// has its own.
 #[derive(Default)]
-pub struct SessionNotes {
+pub struct TypeNotes {
     /// Packaged Collection types already checked, by canonical name:
     /// whether each is indexed by strings (`INDEX BY VARCHAR2`), which the
     /// crate cannot tell from a nested table.
@@ -258,7 +261,7 @@ pub struct SessionNotes {
 }
 
 impl Lease {
-    pub fn notes(&self) -> &SessionNotes {
+    pub fn notes(&self) -> &TypeNotes {
         &self.notes
     }
 
@@ -277,15 +280,9 @@ impl Lease {
     /// `immediate`, ORA-00600): the Pool's manager logs it off and the Pool
     /// can open another one in its place. The permit then frees as usual.
     pub fn discard(mut self) {
-        let Some(mut session) = self.session.take() else {
-            return;
-        };
-        if let Some(permit) = &self.permit
-            && let (Ok(sid), Ok(serial)) = (session.session_id(), session.serial_num())
-        {
-            lock(&permit.pool.set_up).remove(&(sid, serial));
+        if let Some(mut session) = self.session.take() {
+            let _ = session.close_and_drop();
         }
-        let _ = session.close_and_drop();
     }
 }
 
@@ -315,19 +312,14 @@ pub fn shutdown() {
 
 fn connect_standalone(key: &PoolKey) -> Result<Lease, Error> {
     let session = oracledb::connect(key.config()?).map_err(|e| key.connect_error(e))?;
-    setup(&session)?;
+    session
+        .execute(SESSION_SETUP, &[])
+        .map_err(Error::connect)?;
     Ok(Lease {
         session: Some(session),
         permit: None,
         notes: Arc::default(),
     })
-}
-
-fn setup(session: &oracledb::Connection) -> Result<(), Error> {
-    session
-        .execute(SESSION_SETUP, &[])
-        .map_err(Error::connect)?;
-    Ok(())
 }
 
 /// One Pool of the registry, with the gate in front of it.
@@ -338,10 +330,7 @@ pub struct SharedPool {
     acquire_timeout: Duration,
     /// `connectTimeout`, in ms, for the error when it runs out.
     connect_timeout: i64,
-    /// The Sessions already set up, by (SID, serial#) from the logon
-    /// handshake: a Session is set up once, when it is new. Each keeps its
-    /// notes across loans.
-    set_up: Mutex<HashMap<(usize, usize), Arc<SessionNotes>>>,
+    notes: Arc<TypeNotes>,
 }
 
 impl SharedPool {
@@ -355,7 +344,7 @@ impl SharedPool {
             max_connections,
             acquire_timeout,
             connect_timeout: key.connect_timeout,
-            set_up: Mutex::new(HashMap::new()),
+            notes: Arc::default(),
         })
     }
 
@@ -367,24 +356,11 @@ impl SharedPool {
             }
             _ => Error::connect(e),
         })?;
-        let mut lease = Lease {
+        Ok(Lease {
             session: Some(session),
             permit: Some(permit),
-            notes: Arc::default(),
-        };
-        let id = (
-            lease.session().session_id().map_err(Error::connect)?,
-            lease.session().serial_num().map_err(Error::connect)?,
-        );
-        let known = lock(&self.set_up).get(&id).cloned();
-        match known {
-            Some(notes) => lease.notes = notes,
-            None => {
-                setup(lease.session())?;
-                lock(&self.set_up).insert(id, Arc::clone(&lease.notes));
-            }
-        }
-        Ok(lease)
+            notes: Arc::clone(&self.notes),
+        })
     }
 
     /// Waits up to `acquireTimeout` for one of the `maxConnections` permits.
