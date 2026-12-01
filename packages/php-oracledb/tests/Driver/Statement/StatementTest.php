@@ -351,8 +351,15 @@ describe('failing statements', function (): void {
         });
     });
 
-    it('keeps the ora 03301 line and the bound value out of a unique violation', function (): void {
-        $connection = $this->connect(...$this->ownPool());
+    it('keeps the ora 03301 line and the bound value out of a unique violation', function (bool $replacesDropped): void {
+        $fields = $this->ownPool() + ['maxConnections' => 1];
+        if ($replacesDropped) {
+            $dropped = $this->connect(...$fields);
+            $dropped->execute("update statement_codes set note = 'dropped' where id = 1", [], $this->options(autocommit: false));
+            kill($this->sid($dropped));
+            $dropped->close();
+        }
+        $connection = $this->connect(...$fields);
         $insert = 'insert into statement_codes (id, code) values (:id, :code)';
         $connection->execute($insert, ['id' => 2, 'code' => 'zq39secret'], $this->options(autocommit: false));
 
@@ -363,7 +370,7 @@ describe('failing statements', function (): void {
                 ->not->toContain('ORA-03301')
                 ->not->toContain('zq39secret');
         });
-    });
+    })->with(['a new session' => [false], 'a session that replaces a dropped one' => [true]]);
 
     it('throws query exception with the server offset for a syntax error', function (string $sql, int $code, int $offset): void {
         $connection = $this->connect();
