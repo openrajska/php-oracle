@@ -1022,7 +1022,7 @@ dependencies = [
 [[package]]
 name = "oracledb"
 version = "26.0.0-beta.6"
-source = "git+https://github.com/openrajska/rust-oracledb?rev=27e58f8a91e8b740ea8a613c8b43203166929186#27e58f8a91e8b740ea8a613c8b43203166929186"
+source = "git+https://github.com/openrajska/rust-oracledb?rev=efd27a456230f24e508a7b4216f8ef329831b2ba#efd27a456230f24e508a7b4216f8ef329831b2ba"
 dependencies = [
  "aes",
  "base16ct",
