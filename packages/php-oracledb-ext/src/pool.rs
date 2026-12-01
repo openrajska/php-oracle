@@ -443,7 +443,6 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// How often `connect()` looks for idle Pools, at most.
 const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 
 /// The process's Pools. Created on the first `connect()`, after MINIT
@@ -794,7 +793,6 @@ mod tests {
         }
     }
 
-    /// The idle timeout of the eviction tests.
     const IDLE_TIMEOUT: Duration = Duration::from_secs(1);
 
     /// A registry that closes a Pool idle for `idle_timeout` (none with

@@ -17,7 +17,6 @@ unsafe extern "C" {
     fn display_ini_entries(module: *mut ModuleEntry);
 }
 
-/// MINIT.
 pub fn register(module_number: i32) {
     IniEntryDef::register(ENTRIES.as_slice(), module_number);
 }
