@@ -478,11 +478,14 @@ pub struct Registry {
     log: fn(String),
 }
 
-/// An evicted Pool closing in the background.
+/// A Pool closing in the background.
 struct Closing {
     handle: oracledb::PoolCloseHandle,
     /// The process that started the close: only it has the thread.
     pid: u32,
+    connect_timeout: Duration,
+    /// `user@dsn`, for the log.
+    name: String,
 }
 
 /// The Pool of the registry's last lookup. Weak: only `entries` keeps a
@@ -574,7 +577,7 @@ impl Registry {
         let mut closing = lock(&self.closing);
         // An inherited handle is never dropped: its thread is the parent's.
         closing.retain(|closing| closing.pid != pid || !closing.handle.is_finished());
-        closing.extend(started.into_iter().map(|handle| Closing { handle, pid }));
+        closing.extend(started);
     }
 
     /// Removes from the registry every Pool of this process that nobody
@@ -637,8 +640,9 @@ impl Registry {
     /// manager thread, evicted Pools' included, and forgets inherited ones.
     /// The Pools close side by side, so this takes about one
     /// `connectTimeout` even on a database that stopped answering. A Pool
-    /// that cannot close (a Session still out) is reported to `log` and
-    /// leaked.
+    /// that cannot close (a Session still out), or that has not closed
+    /// after the largest `connectTimeout` and a margin, is reported to `log`
+    /// and leaked.
     pub fn shutdown(&self, log: &mut dyn FnMut(String)) {
         let pid = std::process::id();
         lock(&self.last).take();
@@ -656,46 +660,66 @@ impl Registry {
                 std::mem::forget(evicted);
                 continue;
             }
-            closing.push(evicted.handle);
+            closing.push(evicted);
         }
-        for handle in closing {
-            handle.join();
+        // The manager thread may be logging off a Session the crate dropped
+        // before the close, which no timeout bounds.
+        let deadline = Instant::now()
+            + closing
+                .iter()
+                .map(|closing| closing.connect_timeout)
+                .max()
+                .unwrap_or_default()
+            + SHUTDOWN_MARGIN;
+        while Instant::now() < deadline && closing.iter().any(|c| !c.handle.is_finished()) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        for closing in closing {
+            if closing.handle.is_finished() {
+                closing.handle.join();
+            } else {
+                log(leaking(&closing.name, "it did not finish closing in time"));
+                std::mem::forget(closing);
+            }
         }
     }
 }
 
+/// How long MSHUTDOWN waits for the Pools to close beyond their largest
+/// `connectTimeout`.
+const SHUTDOWN_MARGIN: Duration = Duration::from_secs(1);
+
 /// Starts closing a Pool without waiting for it: its manager thread logs
-/// off its Sessions, each within the Pool's `connectTimeout`, and ends. A
-/// Pool that cannot close (a Session still out) is reported to `log` and
-/// leaked.
-fn close(
-    key: &PoolKey,
-    pool: Arc<SharedPool>,
-    log: &mut dyn FnMut(String),
-) -> Option<oracledb::PoolCloseHandle> {
-    let mut leak = |reason: &dyn std::fmt::Display| {
-        log(format!(
-            "oracledb: could not close the Pool for {}@{}, leaking it: {reason}",
-            key.user, key.dsn
-        ));
-    };
+/// off its Sessions within the Pool's `connectTimeout` and ends. A Pool
+/// that cannot close (a Session still out) is reported to `log` and leaked.
+fn close(key: &PoolKey, pool: Arc<SharedPool>, log: &mut dyn FnMut(String)) -> Option<Closing> {
+    let name = format!("{}@{}", key.user, key.dsn);
     let mut shared = match Arc::try_unwrap(pool) {
         Ok(shared) => shared,
         Err(in_use) => {
-            leak(&"a Session is still in use");
+            log(leaking(&name, "a Session is still in use"));
             std::mem::forget(in_use);
             return None;
         }
     };
     let connect_timeout = Duration::from_millis(shared.connect_timeout.unsigned_abs());
     match shared.pool.close_in_background(connect_timeout) {
-        Ok(handle) => Some(handle),
+        Ok(handle) => Some(Closing {
+            handle,
+            pid: std::process::id(),
+            connect_timeout,
+            name,
+        }),
         Err(e) => {
-            leak(&e);
+            log(leaking(&name, e));
             std::mem::forget(shared);
             None
         }
     }
+}
+
+fn leaking(name: &str, reason: impl std::fmt::Display) -> String {
+    format!("oracledb: could not close the Pool for {name}, leaking it: {reason}")
 }
 
 /// `duration` in whole milliseconds, the registry's clock unit.
@@ -1198,6 +1222,38 @@ mod tests {
             let mut logged = Vec::new();
             registry.shutdown(&mut |message| logged.push(message));
             with_pools && settles_at(before) && logged.is_empty()
+        }));
+    }
+
+    /// A Pool whose manager thread is stuck logging off a discarded Session
+    /// on a database that stopped answering is logged and leaked at
+    /// MSHUTDOWN, which gives up on it after about its `connectTimeout`.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn shutdown_leaks_a_pool_still_logging_off_a_discarded_session() {
+        let _one = one_at_a_time();
+        const CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
+        let proxy = Proxy::start(&key().dsn);
+        assert!(in_child(|| {
+            let registry = registry(Duration::ZERO);
+            let before = threads();
+            let silent = PoolKey {
+                dsn: proxy.dsn.clone(),
+                connect_timeout: CONNECT_TIMEOUT.as_millis() as i64,
+                ..key()
+            };
+            let lease = registry.pool(&silent.view()).unwrap().acquire().unwrap();
+            lease.session().ping().unwrap();
+            proxy.silence();
+            lease.discard();
+
+            let started = Instant::now();
+            let mut logged = Vec::new();
+            registry.shutdown(&mut |message| logged.push(message));
+            started.elapsed() < CONNECT_TIMEOUT * 3
+                && settles_at(before + 1)
+                && logged.len() == 1
+                && logged[0].contains("leaking it")
         }));
     }
 
