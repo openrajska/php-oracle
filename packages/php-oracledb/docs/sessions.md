@@ -15,9 +15,9 @@ ZTS build share it).
   same request fails instead of deadlocking.
 - **A Session idle for 60 s or more is pinged** when handed out, and replaced
   if the ping fails.
-- **A Pool nobody uses is closed**: with no Session on loan and no
-  `connect()` for `oracledb.pool_idle_timeout` seconds (600 by default), a
-  later `connect()` closes it, without waiting for its Sessions to log off.
+- **A Pool nobody uses is closed**: with no Session on loan, and no
+  `connect()` or Release for `oracledb.pool_idle_timeout` seconds (600 by
+  default), a later `connect()` closes it, without waiting for its Sessions to log off.
   A `connect()` with its key then creates a new Pool. `0` keeps every Pool
   until the process ends.
 

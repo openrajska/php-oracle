@@ -45,7 +45,7 @@ Installing in CI or a Docker build needs a few more things; see
 
 | INI setting | Default | Meaning |
 |---|---|---|
-| `oracledb.pool_idle_timeout` | `600` | Seconds a Pool can go unused (no Session on loan, no `connect()`) before a later `connect()` closes it. `0` keeps every Pool until the process ends. Set in php.ini or with `-d`, not at runtime. |
+| `oracledb.pool_idle_timeout` | `600` | Seconds a Pool can go unused (no Session on loan, no `connect()`, no Release) before a later `connect()` closes it. `0` keeps every Pool until the process ends. Set in php.ini or with `-d`, not at runtime. |
 
 ## Verifying a binary
 
