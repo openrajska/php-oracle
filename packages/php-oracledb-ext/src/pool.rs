@@ -361,6 +361,13 @@ impl SharedPool {
         self.last_used.store(now, Ordering::Relaxed);
     }
 
+    /// Whether nobody holds it but the registry and nobody used it for
+    /// `timeout`, both in milliseconds on `clock()`.
+    fn is_idle(self: &Arc<Self>, now: u64, timeout: u64) -> bool {
+        Arc::strong_count(self) == 1
+            && now.saturating_sub(self.last_used.load(Ordering::Relaxed)) >= timeout
+    }
+
     fn acquire(self: &Arc<Self>) -> Result<Lease, Error> {
         let permit = self.enter()?;
         let session = self.pool.acquire().map_err(|e| match e.kind() {
@@ -596,27 +603,16 @@ impl Registry {
         let idle_timeout = millis(self.idle_timeout);
         let mut entries = lock(&self.entries);
         let mut last = lock(&self.last);
-        let idle: Vec<PoolKey> = entries
-            .iter()
-            .filter(|(_, entry)| {
-                entry.pid == pid
-                    && Arc::strong_count(&entry.pool) == 1
-                    && now.saturating_sub(entry.pool.last_used.load(Ordering::Relaxed))
-                        >= idle_timeout
-            })
-            .map(|(key, _)| key.clone())
+        let evicted: Vec<_> = entries
+            .extract_if(|_, entry| entry.pid == pid && entry.pool.is_idle(now, idle_timeout))
+            .map(|(key, entry)| (key, entry.pool))
             .collect();
-        let mut evicted = Vec::with_capacity(idle.len());
-        for key in idle {
-            if let Some(entry) = entries.remove(&key) {
-                if last
-                    .as_ref()
-                    .is_some_and(|last| Weak::as_ptr(&last.pool) == Arc::as_ptr(&entry.pool))
-                {
-                    *last = None;
-                }
-                evicted.push((key, entry.pool));
-            }
+        if last.as_ref().is_some_and(|last| {
+            evicted
+                .iter()
+                .any(|(_, pool)| Weak::as_ptr(&last.pool) == Arc::as_ptr(pool))
+        }) {
+            *last = None;
         }
         evicted
     }
@@ -650,24 +646,13 @@ impl Registry {
     /// after the largest `connectTimeout` and a margin, is reported to `log`
     /// and leaked.
     pub fn shutdown(&self, log: &mut dyn FnMut(String)) {
-        let pid = std::process::id();
         lock(&self.last).take();
         let entries = std::mem::take(&mut *lock(&self.entries));
-        let mut closing = Vec::new();
-        for (key, entry) in entries {
-            if entry.pid != pid {
-                std::mem::forget(entry);
-                continue;
-            }
-            closing.extend(close(&key, entry.pool, log));
-        }
-        for evicted in std::mem::take(&mut *lock(&self.closing)) {
-            if evicted.pid != pid {
-                std::mem::forget(evicted);
-                continue;
-            }
-            closing.push(evicted);
-        }
+        let mut closing: Vec<Closing> = forget_inherited(entries, |(_, entry)| entry.pid)
+            .filter_map(|(key, entry)| close(&key, entry.pool, log))
+            .collect();
+        let evicted = std::mem::take(&mut *lock(&self.closing));
+        closing.extend(forget_inherited(evicted, |closing| closing.pid));
         // The manager thread may be logging off a Session the crate dropped
         // before the close, which no timeout bounds.
         let deadline = Instant::now()
@@ -689,6 +674,23 @@ impl Registry {
             }
         }
     }
+}
+
+/// The items this process created. The others are forgotten, never
+/// dropped: their threads and sockets are the parent's.
+fn forget_inherited<T>(
+    items: impl IntoIterator<Item = T>,
+    pid: fn(&T) -> u32,
+) -> impl Iterator<Item = T> {
+    let current = std::process::id();
+    items.into_iter().filter_map(move |item| {
+        if pid(&item) == current {
+            Some(item)
+        } else {
+            std::mem::forget(item);
+            None
+        }
+    })
 }
 
 /// How long MSHUTDOWN waits for the Pools to close beyond their largest
@@ -795,12 +797,23 @@ mod tests {
 
     const IDLE_TIMEOUT: Duration = Duration::from_secs(1);
 
+    fn wait_past_the_idle_timeout() {
+        thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+    }
+
     /// A registry that closes a Pool idle for `idle_timeout` (none with
     /// zero), checking on every `connect()`.
     fn registry(idle_timeout: Duration) -> Registry {
         Registry::new(idle_timeout, Duration::ZERO, |message| {
             panic!("unexpected log: {message}")
         })
+    }
+
+    /// Runs MSHUTDOWN and returns what it logged.
+    fn shut_down(registry: &Registry) -> Vec<String> {
+        let mut logged = Vec::new();
+        registry.shutdown(&mut |message| logged.push(message));
+        logged
     }
 
     /// The Session behind a Lease: (SID, serial#).
@@ -931,8 +944,7 @@ mod tests {
             drop(lease);
             drop(own);
             // The child's MSHUTDOWN closes its own Pool only.
-            let mut logged = Vec::new();
-            registry.shutdown(&mut |message| logged.push(message));
+            let logged = shut_down(&registry);
             fresh && logged.is_empty()
         }));
 
@@ -988,8 +1000,7 @@ mod tests {
                 lease.session().ping().unwrap();
             }
             let with_pools = settles_at(before + 2);
-            let mut logged = Vec::new();
-            registry.shutdown(&mut |message| logged.push(message));
+            let logged = shut_down(&registry);
             with_pools && settles_at(before) && logged.is_empty()
         }));
     }
@@ -1008,19 +1019,15 @@ mod tests {
             let registry = registry(Duration::ZERO);
             let before = threads();
             for n in 0..POOLS {
-                let key = PoolKey {
-                    dsn: proxy.dsn.clone(),
-                    connect_timeout: CONNECT_TIMEOUT.as_millis() as i64 + n as i64,
-                    ..key()
-                };
+                // A distinct connectTimeout, so a distinct Pool.
+                let key = proxy.key(CONNECT_TIMEOUT + Duration::from_millis(n as u64));
                 let lease = registry.pool(&key.view()).unwrap().acquire().unwrap();
                 lease.session().ping().unwrap();
             }
             let with_pools = settles_at(before + POOLS);
             proxy.silence();
             let started = Instant::now();
-            let mut logged = Vec::new();
-            registry.shutdown(&mut |message| logged.push(message));
+            let logged = shut_down(&registry);
             with_pools
                 && started.elapsed() < CONNECT_TIMEOUT * 2
                 && settles_at(before)
@@ -1073,6 +1080,15 @@ mod tests {
             Self { dsn, silence }
         }
 
+        /// A key through the proxy, with `connect_timeout`.
+        fn key(&self, connect_timeout: Duration) -> PoolKey {
+            PoolKey {
+                dsn: self.dsn.clone(),
+                connect_timeout: connect_timeout.as_millis() as i64,
+                ..key()
+            }
+        }
+
         /// Returns once the proxy has gone silent.
         fn silence(&self) {
             let mut request = TcpStream::connect(self.silence).unwrap();
@@ -1104,7 +1120,7 @@ mod tests {
         let (idle, busy) = (key(), key());
         let idle_session = id(&registry.pool(&idle.view()).unwrap().acquire().unwrap());
 
-        thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+        wait_past_the_idle_timeout();
         let observer = registry.pool(&busy.view()).unwrap().acquire().unwrap();
 
         assert!(logs_off(&observer, idle_session));
@@ -1122,7 +1138,7 @@ mod tests {
         let lease = registry.pool(&held.view()).unwrap().acquire().unwrap();
         let held_session = id(&lease);
 
-        thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+        wait_past_the_idle_timeout();
         let observer = registry.pool(&other.view()).unwrap().acquire().unwrap();
 
         lease.session().ping().unwrap();
@@ -1141,7 +1157,7 @@ mod tests {
         let (held, other) = (key(), key());
         let lease = registry.pool(&held.view()).unwrap().acquire().unwrap();
         let held_session = id(&lease);
-        thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+        wait_past_the_idle_timeout();
         drop(lease);
 
         registry.pool(&other.view()).unwrap();
@@ -1158,7 +1174,7 @@ mod tests {
         let (idle, other) = (key(), key());
         let idle_session = id(&registry.pool(&idle.view()).unwrap().acquire().unwrap());
 
-        thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+        wait_past_the_idle_timeout();
         let observer = registry.pool(&other.view()).unwrap().acquire().unwrap();
 
         assert!(logged_on(&observer, idle_session));
@@ -1176,16 +1192,12 @@ mod tests {
         let proxy = Proxy::start(&key().dsn);
         assert!(in_child(|| {
             let registry = registry(IDLE_TIMEOUT);
-            let silent = PoolKey {
-                dsn: proxy.dsn.clone(),
-                connect_timeout: CONNECT_TIMEOUT.as_millis() as i64,
-                ..key()
-            };
+            let silent = proxy.key(CONNECT_TIMEOUT);
             let other = key();
             registry.pool(&silent.view()).unwrap().acquire().unwrap();
             registry.pool(&other.view()).unwrap();
             proxy.silence();
-            thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+            wait_past_the_idle_timeout();
 
             let started = Instant::now();
             registry.pool(&other.view()).unwrap();
@@ -1195,8 +1207,7 @@ mod tests {
                 .pool(&silent.view())
                 .and_then(|pool| pool.acquire())
                 .is_err();
-            let mut logged = Vec::new();
-            registry.shutdown(&mut |message| logged.push(message));
+            let logged = shut_down(&registry);
             returned_at_once && closed && logged.is_empty()
         }));
     }
@@ -1212,11 +1223,9 @@ mod tests {
         let parent_session = id(&registry.pool(&inherited.view()).unwrap().acquire().unwrap());
 
         assert!(in_child(|| {
-            thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+            wait_past_the_idle_timeout();
             registry.pool(&other.view()).unwrap();
-            let mut logged = Vec::new();
-            registry.shutdown(&mut |message| logged.push(message));
-            logged.is_empty()
+            shut_down(&registry).is_empty()
         }));
 
         let lease = registry.pool(&inherited.view()).unwrap().acquire().unwrap();
@@ -1235,21 +1244,16 @@ mod tests {
         assert!(in_child(|| {
             let registry = registry(IDLE_TIMEOUT);
             let before = threads();
-            let silent = PoolKey {
-                dsn: proxy.dsn.clone(),
-                connect_timeout: CONNECT_TIMEOUT.as_millis() as i64,
-                ..key()
-            };
+            let silent = proxy.key(CONNECT_TIMEOUT);
             let other = key();
             registry.pool(&silent.view()).unwrap().acquire().unwrap();
             registry.pool(&other.view()).unwrap().acquire().unwrap();
             let with_pools = settles_at(before + 2);
             proxy.silence();
-            thread::sleep(IDLE_TIMEOUT + Duration::from_millis(200));
+            wait_past_the_idle_timeout();
             registry.pool(&other.view()).unwrap();
 
-            let mut logged = Vec::new();
-            registry.shutdown(&mut |message| logged.push(message));
+            let logged = shut_down(&registry);
             with_pools && settles_at(before) && logged.is_empty()
         }));
     }
@@ -1266,19 +1270,14 @@ mod tests {
         assert!(in_child(|| {
             let registry = registry(Duration::ZERO);
             let before = threads();
-            let silent = PoolKey {
-                dsn: proxy.dsn.clone(),
-                connect_timeout: CONNECT_TIMEOUT.as_millis() as i64,
-                ..key()
-            };
+            let silent = proxy.key(CONNECT_TIMEOUT);
             let lease = registry.pool(&silent.view()).unwrap().acquire().unwrap();
             lease.session().ping().unwrap();
             proxy.silence();
             lease.discard();
 
             let started = Instant::now();
-            let mut logged = Vec::new();
-            registry.shutdown(&mut |message| logged.push(message));
+            let logged = shut_down(&registry);
             started.elapsed() < CONNECT_TIMEOUT * 3
                 && settles_at(before + 1)
                 && logged.len() == 1
@@ -1296,8 +1295,7 @@ mod tests {
             let registry = registry(Duration::ZERO);
             let before = threads();
             let lease = registry.pool(&key().view()).unwrap().acquire().unwrap();
-            let mut logged = Vec::new();
-            registry.shutdown(&mut |message| logged.push(message));
+            let logged = shut_down(&registry);
             let leaked = settles_at(before + 1);
             drop(lease);
             leaked && logged.len() == 1 && logged[0].contains("leaking it")
