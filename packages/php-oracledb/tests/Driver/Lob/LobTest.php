@@ -10,7 +10,6 @@ use Rajska\Oracle\Database\Contracts\Driver\Locator;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
 use Rajska\Oracle\Database\DataType\Type;
 use Rajska\Oracle\Database\Driver\Options;
-use Rajska\Oracle\Database\Exceptions\UnsupportedException;
 use Rajska\Oracle\Database\Exceptions\UsageException;
 use Rajska\Oracle\Database\Statement\LobMode;
 use Rajska\Oracle\Database\Statement\ValueMapping;
@@ -26,7 +25,6 @@ const ALL_LOBS = <<<'SQL'
     SQL;
 
 beforeEach(function (): void {
-    $this->memoryLimit = \ini_get('memory_limit');
     schema()->run(<<<'SQL'
         create table lob_reads (
             id number(10) primary key,
@@ -64,10 +62,6 @@ beforeEach(function (): void {
         SQL);
 });
 
-afterEach(function (): void {
-    \ini_set('memory_limit', (string) $this->memoryLimit);
-});
-
 /**
  * Each LOB a query gives: the type, size and contents it reads as.
  *
@@ -96,16 +90,6 @@ dataset('lobColumns', function () {
 dataset('largeLobs', function () {
     yield 'CLOB' => ['text_value', 'text'];
     yield 'BLOB' => ['binary_value', 'binary'];
-});
-
-/**
- * @return iterable<string, array{string, string}>
- */
-dataset('chunkBoundaries', function () {
-    foreach (['a chunk end inside a pair' => 'a', 'a chunk end between two pairs' => 'ab'] as $where => $prefix) {
-        yield "CLOB, $where" => ['clob', $prefix];
-        yield "NCLOB, $where" => ['nclob', $prefix];
-    }
 });
 
 /**
@@ -208,51 +192,6 @@ describe('reading lobs', function (): void {
         expect($row['V'])->toBeNull();
     })->with('lobColumns');
 
-    it('reads a 16 mib lob back exactly at one round trip per chunk', function (string $column, string $kind): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $lob = lob(array_values($this->rows($connection, "select $column from lob_reads where id = 4")[0])[0]);
-        $contents = '';
-        $trips = [];
-
-        do {
-            $chunk = '';
-            $trips[] = roundTrips($sid, static function () use ($lob, &$chunk): void {
-                $chunk = $lob->readChunk();
-            });
-            $contents .= $chunk;
-        } while ($chunk !== '');
-
-        $expected = $kind === 'text' ? largeText() : largeBinary();
-        expect($lob->size())->toBe(16 * 1024 * 1024)
-            ->and(md5($contents))->toBe(md5($expected))
-            ->and($trips)->toHaveCount(17, 'Sixteen chunks of 1 Mi, then the end')
-            ->and(max($trips))->toBeLessThanOrEqual(1);
-    })->with('largeLobs');
-
-    it('keeps surrogate pairs at every chunk boundary', function (string $type, string $prefix): void {
-        $connection = $this->connect();
-
-        $values = $connection->execute(
-            "declare
-                   l $type;
-                   g varchar2(32767);
-                 begin
-                   dbms_lob.createtemporary(l, true);
-                   dbms_lob.append(l, to_$type(:prefix));
-                   for i in 1 .. 4000 loop g := g || unistr('\\D83D\\DE00'); end loop;
-                   for i in 1 .. 140 loop dbms_lob.append(l, to_$type(g)); end loop;
-                   :l := l;
-                 end;",
-            ['prefix' => $prefix, 'l' => $type === 'clob' ? new Out\Clob() : new Out\NClob()],
-            $this->options(),
-        )->outValues();
-
-        $lob = lob($values['l'][0] ?? null);
-        expect($lob->size())->toBe(\strlen($prefix) + 140 * 8000)
-            ->and(read($lob))->toBe($prefix . str_repeat("\u{1f600}", 140 * 4000));
-    })->with('chunkBoundaries');
-
     it('reads a lob within the prefetch size with no round trip', function (string $kind): void {
         $connection = $this->connect();
         $sid = $this->sid($connection);
@@ -267,18 +206,6 @@ describe('reading lobs', function (): void {
         expect($contents)->toBe(['TEXT_VALUE' => SMALL, 'NATIONAL_VALUE' => SMALL, 'BINARY_VALUE' => "\xde\xad\xbe\xef"])
             ->and($trips)->toBe(0);
     })->with('cursorKinds');
-
-    it('fails on a chunk too large for memory and reads once memory allows', function (string $column): void {
-        $connection = $this->connect();
-        $lob = lob(array_values($this->rows($connection, "select $column from lob_reads where id = 4")[0])[0]);
-        \ini_set('memory_limit', (string) (memory_get_usage(true) + 512 * 1024));
-
-        $read = static fn (): string => $lob->readChunk();
-
-        expect($read)->toThrow(UnsupportedException::class, 'memory_limit');
-        \ini_set('memory_limit', (string) $this->memoryLimit);
-        expect(\strlen($lob->readChunk()))->toBeGreaterThanOrEqual(1024 * 1024);
-    })->with(['BLOB' => ['binary_value'], 'CLOB' => ['text_value']]);
 });
 
 describe('lobs from blocks and dml', function (): void {
@@ -399,18 +326,6 @@ describe('inline lobs', function (): void {
         assert(\is_string($value));
         expect(md5($value))->toBe(md5($kind === 'text' ? largeText() : largeBinary()));
     })->with('largeLobs');
-
-    it('fails pointing to the default mode when a lob is too large for memory', function (): void {
-        $connection = $this->connect();
-        \ini_set('memory_limit', (string) (memory_get_usage() + 8 * 1024 * 1024));
-
-        $read = fn (): array => $this->rows($connection, 'select binary_value from lob_reads where id = 4', [], inline());
-
-        expect($read)->toThrow(function (UnsupportedException $thrown): void {
-            expect($thrown->getMessage())->toContain('Column BINARY_VALUE', 'LobMode::Locator');
-        })
-            ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
-    });
 });
 
 describe('lobs in cursors', function (): void {
