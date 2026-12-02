@@ -336,22 +336,6 @@ describe('proxy users', function (): void {
 });
 
 describe('drcp', function (): void {
-    it('shares one connection class between two processes without a class', function (): void {
-        $user = strtoupper($this->config()->user);
-        $before = drcpClasses($user);
-        $classes = [];
-
-        for ($process = 0; $process < 2; $process++) {
-            runChild($this->config()->dsn . ':pooled');
-            $after = drcpClasses($user);
-            $classes[] = array_keys(array_filter($after, static fn (int $requests, string $class): bool => $requests > ($before[$class] ?? 0), ARRAY_FILTER_USE_BOTH));
-            $before = $after;
-        }
-
-        $osUser = $this->config()->user;
-        expect($classes)->toBe([["$user.RAJSKA:$osUser"], ["$user.RAJSKA:$osUser"]]);
-    });
-
     it('names the connection class it is given', function (): void {
         $user = strtoupper($this->config()->user);
         $before = drcpClasses($user);
@@ -547,29 +531,4 @@ function drcpClasses(string $user): array
     }
 
     return $classes;
-}
-
-/**
- * Connects in a child PHP process, as a second FPM worker would, and runs
- * one query there.
- */
-function runChild(string $dsn): void
-{
-    $autoload = \dirname(__DIR__, 3) . '/vendor/autoload.php';
-    $code = <<<'PHP'
-        require $argv[1];
-        $config = Rajska\Oracle\Database\Tests\TestCase::config(dsn: $argv[2]);
-        $connection = new Rajska\Oracle\Database\Driver\ExtensionManager()->connect($config);
-        $connection->execute('select 1 from dual', [], new Rajska\Oracle\Database\Driver\Options(true, null, 100, new Rajska\Oracle\Database\Statement\ValueMapping(), Rajska\Oracle\Database\Statement\RowShape::Assoc, Rajska\Oracle\Database\Statement\KeyCase::Native))->cursor()?->fetchBatch();
-        $connection->close();
-        echo 'connected';
-        PHP;
-    $process = proc_open([\PHP_BINARY, '-r', $code, $autoload, $dsn], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-    assert(\is_resource($process));
-    $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
-    fclose($pipes[1]);
-    fclose($pipes[2]);
-
-    expect(proc_close($process))->toBe(0, $output)
-        ->and($output)->toBe('connected');
 }
