@@ -53,6 +53,14 @@ describe('out binds', function (): void {
   - an error merges the act and the assert:
     `expect(fn () => connect()->execute('select'))->toThrow(QueryFailed::class);`
   - a test with no state to arrange has only the act and the assert.
+- No file-level `const`. Each test writes its SQL and values inline, even
+  when the next test repeats them:
+
+  ```php
+  $total = connect()->select('select sum(total) from orders')->value();
+  ```
+
+  never `connect()->select(ORDER_TOTAL)` with a `const ORDER_TOTAL` above.
 
 ## Names
 
@@ -80,8 +88,14 @@ one case accepts and another refuses, they are two tests.
 
   ```php
   it('should be able to bind a number', function (int|float $number): void { … })
-      ->with(['zero' => [0], 'a negative' => [-1], 'a fraction' => [0.5]]);
+      ->with([0, -1, 0.5]);
   ```
+
+- **A plain list by default.** Add keys only when a value does not name
+  itself: `->with(['Total', 'total', 'TOTAL'])`, but
+  `->with(['a duplicate email' => ['ada@example.com', 1]])`.
+- **At most three parameters per case.** A case that needs more is a test
+  of its own.
 
 - **A named `dataset()`** only when two or more tests in the same file share
   it. It lives in that file; never copy it.
@@ -184,9 +198,11 @@ setting first (see Coverage).
 - [ ] Every `describe()` groups the tests of one subject, never one per `it()`.
 - [ ] Every test checks one behavior that Core's code decides.
 - [ ] Arrange, act and assert are separated by blank lines.
-- [ ] Datasets are inline unless shared, arrays without `yield`, keys in
-      sentence case.
-- [ ] No `try`/`catch`, no generated tests, no copied datasets, no processes.
+- [ ] Datasets are inline unless shared, plain lists unless a value needs a
+      key, arrays without `yield`, keys in sentence case, at most three
+      parameters per case.
+- [ ] No file-level `const`, no `try`/`catch`, no generated tests, no copied
+      datasets, no processes.
 - [ ] No test waits a production duration.
 - [ ] Every object the file reads is created in the file.
 - [ ] No connection or pool outlives its test.

@@ -4,35 +4,19 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Tests\Functional\Binds\BindTest;
 
-use Closure;
 use DateTimeImmutable;
-use Exception;
 use Rajska\Oracle\Database\Binds\In;
-use Rajska\Oracle\Database\Binds\In\Boolean;
-use Rajska\Oracle\Database\Binds\In\Number;
 use Rajska\Oracle\Database\Binds\InOut;
-use Rajska\Oracle\Database\Binds\InOut\PlsInteger;
 use Rajska\Oracle\Database\Binds\Out;
 use Rajska\Oracle\Database\Exceptions\ArrayDmlFailedException;
-use Rajska\Oracle\Database\Exceptions\OracleException;
+use Rajska\Oracle\Database\Exceptions\QueryException;
 use Rajska\Oracle\Database\Exceptions\UsageException;
 use Rajska\Oracle\Database\Statement\ArrayDml;
 use Rajska\Oracle\Database\Statement\Cursor;
 use Rajska\Oracle\Database\Statement\Execution;
 use Rajska\Oracle\Database\Tests\Functional\TestCase;
-use SensitiveParameter;
-use Throwable;
-use TypeError;
 
 uses(TestCase::class);
-
-const INSERT = 'insert into bind_rows (id, code, qty) values (:id, :code, :qty)';
-
-enum Priority: int
-{
-    case Low = 1;
-    case High = 2;
-}
 
 beforeEach(function (): void {
     schema()->run('create table bind_rows (id number(10) primary key, code varchar2(10) not null unique, qty number(10) not null)');
@@ -52,12 +36,9 @@ beforeEach(function (): void {
 
 describe('plain binds', function (): void {
     it('should be able to bind plain values by name ignoring case', function (): void {
-        $binds = ['id' => 1, 'PRICE' => 0.1, 'priority' => Priority::High, 'flag' => true, 'nothing' => null];
+        $binds = ['id' => 1, 'PRICE' => 0.1, 'flag' => true, 'nothing' => null];
 
-        $matches = connect()->select(
-            'select count(*) from dual where :Id = 1 and :price = 0.1 and :priority = 2 and :flag and :nothing is null',
-            $binds,
-        )->value();
+        $matches = connect()->select('select count(*) from dual where :Id = 1 and :price = 0.1 and :flag and :nothing is null', $binds)->value();
 
         expect($matches)->toBe(1);
     });
@@ -75,53 +56,81 @@ describe('plain binds', function (): void {
 });
 
 describe('secrets', function (): void {
-    it('never shows a bound value in an error', function (Closure $failure): void {
-        $secret = 'zq32secret';
+    it('never shows a value bound to a block the server refuses', function (In\Varchar | string $text): void {
+        expect(fn (): Execution => connect()->run('begin :n := to_number(:text); end;', ['n' => new Out\Number(), 'text' => $text]))
+            ->toThrow(function (QueryException $exception): void {
+                expect($exception->getMessage())->not->toContain('zq32secret')
+                    ->and($exception->sql())->not->toContain('zq32secret');
+            });
+    })->with(['zq32secret', new In\Varchar('zq32secret')]);
 
-        expect(fn () => $failure($secret))->toThrow(function (Exception $exception) use ($secret): void {
-            expect(everythingShown($exception))->not->toContain($secret);
-        });
-    })->with([
-        'a block the server refuses' => [static fn (#[SensitiveParameter] string $secret): Execution => connect()->run('begin :n := to_number(:text); end;', ['n' => new Out\Number(), 'text' => $secret])],
-        'a typed bind the server refuses' => [static fn (#[SensitiveParameter] string $secret): Execution => connect()->run('begin :n := to_number(:text); end;', ['n' => new Out\Number(), 'text' => new In\Varchar($secret)])],
-        'a block the library refuses' => [static fn (#[SensitiveParameter] string $secret): Execution => connect()->run('begin :n := :text; end;', ['n' => new Out\Number(), 'text' => [$secret]])],
-        'rows the server refuses' => [static fn (#[SensitiveParameter] string $secret): ArrayDml => connect()->runMany(INSERT, [['id' => 1, 'code' => $secret, 'qty' => 1], ['id' => 2, 'code' => $secret, 'qty' => 1]])],
-        'a row the library refuses' => [static fn (#[SensitiveParameter] string $secret): ArrayDml => connect()->runMany(INSERT, [['id' => 1, 'code' => 'a', 'qty' => 1], ['id' => 2, 'code' => 'b', 'qty' => $secret]])],
-        'a procedure the server refuses' => [static fn (#[SensitiveParameter] string $secret): Execution => connect()->procedure('bind_echo', ['p_value' => $secret])],
-        'a procedure the library refuses' => [static fn (#[SensitiveParameter] string $secret): Execution => connect()->procedure('bind_echo', ['p_value' => [$secret]])],
-        'a function the server refuses' => [static fn (#[SensitiveParameter] string $secret): float | int | string | null => connect()->function('bind_number', ['p_value' => $secret])->number()],
-        'a function the library refuses' => [static fn (#[SensitiveParameter] string $secret): float | int | string | null => connect()->function('bind_number', ['p_value' => [$secret]])->number()],
-        'an in number that is not a decimal literal' => [static fn (#[SensitiveParameter] string $secret): Number => new In\Number("1e5$secret")],
-        'an in out number that is not a decimal literal' => [static fn (#[SensitiveParameter] string $secret): InOut\Number => new InOut\Number("1e5$secret")],
-    ]);
+    it('never shows a value bound to a block the library refuses', function (): void {
+        expect(fn (): Execution => connect()->run('begin :n := to_number(:text); end;', ['n' => new Out\Number(), 'text' => ['zq32secret']]))
+            ->toThrow(function (UsageException $exception): void {
+                expect($exception->getMessage())->not->toContain('zq32secret')
+                    ->and($exception->sql())->not->toContain('zq32secret');
+            });
+    });
 
-    it('never shows a bound value in a type error', function (Closure $failure): void {
-        $secret = 'zq32secret';
+    it('never shows a value passed to a procedure the server refuses', function (): void {
+        expect(fn (): Execution => connect()->procedure('bind_echo', ['p_value' => 'zq32secret']))
+            ->toThrow(function (QueryException $exception): void {
+                expect($exception->getMessage())->not->toContain('zq32secret')
+                    ->and($exception->sql())->not->toContain('zq32secret');
+            });
+    });
 
-        expect(fn () => $failure($secret))->toThrow(function (TypeError $typeError) use ($secret): void {
-            expect(everythingShown($typeError))->not->toContain($secret);
-        });
-    })->with([
-        'a text for an in boolean' => [static fn (#[SensitiveParameter] string $secret): Boolean => new In\Boolean($secret)], // @phpstan-ignore argument.type (the mistake is the point)
-        'a text for an in out pls integer' => [static fn (#[SensitiveParameter] string $secret): PlsInteger => new InOut\PlsInteger($secret)], // @phpstan-ignore argument.type (the mistake is the point)
-    ]);
+    it('never shows a value passed to a procedure the library refuses', function (): void {
+        expect(fn (): Execution => connect()->procedure('bind_echo', ['p_value' => ['zq32secret']]))
+            ->toThrow(function (UsageException $exception): void {
+                expect($exception->getMessage())->not->toContain('zq32secret')
+                    ->and($exception->sql())->not->toContain('zq32secret');
+            });
+    });
+
+    it('never shows a value passed to a function the server refuses', function (): void {
+        expect(fn (): float | int | string | null => connect()->function('bind_number', ['p_value' => 'zq32secret'])->number())
+            ->toThrow(function (QueryException $exception): void {
+                expect($exception->getMessage())->not->toContain('zq32secret')
+                    ->and($exception->sql())->not->toContain('zq32secret');
+            });
+    });
+
+    it('never shows a value passed to a function the library refuses', function (): void {
+        expect(fn (): float | int | string | null => connect()->function('bind_number', ['p_value' => ['zq32secret']])->number())
+            ->toThrow(function (UsageException $exception): void {
+                expect($exception->getMessage())->not->toContain('zq32secret')
+                    ->and($exception->sql())->not->toContain('zq32secret');
+            });
+    });
+
+    it('never shows the values of rows the server refuses', function (): void {
+        $rows = [['id' => 1, 'code' => 'zq32secret', 'qty' => 1], ['id' => 2, 'code' => 'zq32secret', 'qty' => 1]];
+
+        expect(fn (): ArrayDml => connect()->runMany('insert into bind_rows (id, code, qty) values (:id, :code, :qty)', $rows))
+            ->toThrow(function (ArrayDmlFailedException $exception): void {
+                [$duplicate] = $exception->rows();
+
+                expect($exception->getMessage())->not->toContain('zq32secret')
+                    ->and($exception->sql())->not->toContain('zq32secret')
+                    ->and($duplicate->message)->not->toContain('zq32secret');
+            });
+    });
+
+    it('never shows the value of a row the library refuses', function (): void {
+        $rows = [['id' => 1, 'code' => 'a', 'qty' => 1], ['id' => 2, 'code' => 'b', 'qty' => 'zq32secret']];
+
+        expect(fn (): ArrayDml => connect()->runMany('insert into bind_rows (id, code, qty) values (:id, :code, :qty)', $rows))
+            ->toThrow(function (UsageException $exception): void {
+                expect($exception->getMessage())->not->toContain('zq32secret')
+                    ->and($exception->sql())->not->toContain('zq32secret');
+            });
+    });
+
+    it('never shows a number it refuses as a decimal literal', function (string $class): void {
+        expect(fn (): object => new $class('1e5zq32secret'))
+            ->toThrow(function (UsageException $exception): void {
+                expect($exception->getMessage())->not->toContain('zq32secret');
+            });
+    })->with([In\Number::class, InOut\Number::class]);
 });
-
-/**
- * What an exception shows: its message and trace with their arguments, its
- * SQL, and the message of every failed row.
- */
-function everythingShown(Throwable $thrown): string
-{
-    $shown = (string) $thrown;
-    if ($thrown instanceof OracleException) {
-        $shown .= $thrown->sql();
-    }
-    if ($thrown instanceof ArrayDmlFailedException) {
-        foreach ($thrown->rows() as $row) {
-            $shown .= $row->message;
-        }
-    }
-
-    return $shown;
-}

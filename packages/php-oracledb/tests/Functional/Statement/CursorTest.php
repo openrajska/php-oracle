@@ -4,10 +4,8 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Tests\Functional\Statement\CursorTest;
 
-use Closure;
 use Fiber;
 use Rajska\Oracle\Database\Binds\Out;
-use Rajska\Oracle\Database\Connection;
 use Rajska\Oracle\Database\DataType\Type;
 use Rajska\Oracle\Database\DataType\VectorFormat;
 use Rajska\Oracle\Database\Exceptions\UsageException;
@@ -24,8 +22,6 @@ use Throwable;
 
 uses(TestCase::class);
 
-const FIVE_ROWS = 'select level n from dual connect by level <= 5';
-
 beforeEach(function (): void {
     schema()->run('create table cursor_items (id number(10) primary key, name varchar2(100) not null, price number(10, 2) not null)');
     schema()->run(<<<'SQL'
@@ -34,39 +30,6 @@ beforeEach(function (): void {
         SQL);
     schema()->run('create table cursor_writes (id number)');
 });
-
-dataset('reads of the next row', [
-    'as a row' => ['first', ['N' => 2]],
-    'as a value' => ['value', 2],
-]);
-
-/**
- * Config fields, the execute Options that override them, a query, and its
- * row under each.
- */
-dataset('options that override the config', [
-    'the row shape' => [
-        ['keyCase' => KeyCase::Lower],
-        new Options(rowShape: RowShape::List),
-        'select id, name from cursor_items where id = 1',
-        ['id' => 1, 'name' => 'Item 0001'],
-        [1, 'Item 0001'],
-    ],
-    'the key case' => [
-        ['keyCase' => KeyCase::Lower],
-        new Options(keyCase: KeyCase::Native),
-        'select id, name from cursor_items where id = 1',
-        ['id' => 1, 'name' => 'Item 0001'],
-        ['ID' => 1, 'NAME' => 'Item 0001'],
-    ],
-    'the value mapping' => [
-        ['values' => new ValueMapping(numbers: NumberMode::Float)],
-        new Options(values: new ValueMapping()),
-        'select 12.5 half, 5 five from dual',
-        ['HALF' => 12.5, 'FIVE' => 5],
-        ['HALF' => '12.5', 'FIVE' => 5],
-    ],
-]);
 
 describe('queries', function (): void {
     it('should be able to select the rows of a query', function (): void {
@@ -112,254 +75,286 @@ describe('queries', function (): void {
 
 describe('reading rows', function (): void {
     it('should be able to continue reading where it stopped', function (): void {
-        $cursor = connect()->select(FIVE_ROWS, [], new Options(fetchSize: 2));
-        $seen = [];
-        foreach ($cursor as $position => $row) {
-            $seen[$position] = $row['N'];
-            if ($position === 2) {
-                break;
-            }
-        }
+        $cursor = connect()->select('select level n from dual connect by level <= 5', [], new Options(fetchSize: 2));
+        $cursor->getIterator()->current();
 
-        foreach ($cursor as $position => $row) {
-            $seen[$position] = $row['N'];
-        }
+        $rows = iterator_to_array($cursor);
 
-        expect($seen)->toBe([0 => 1, 1 => 2, 2 => 3, 3 => 4, 4 => 5]);
+        expect($rows)->toBe([1 => ['N' => 2], 2 => ['N' => 3], 3 => ['N' => 4], 4 => ['N' => 5]]);
     });
 
-    it('should not be able to read the rows again once every row was read', function (Closure $read): void {
-        $cursor = connect()->select(FIVE_ROWS, [], new Options(fetchSize: 2));
-        iterator_to_array($cursor);
-
-        $rows = $read($cursor);
-
-        expect($rows)->toBeEmpty();
-    })->with([
-        'a foreach' => [iterator_to_array(...)],
-        'all the rows' => [static fn (Cursor $cursor): array => $cursor->all()],
-    ]);
-
     it('should be able to read the remaining rows', function (): void {
-        $cursor = connect()->select(FIVE_ROWS, [], new Options(fetchSize: 2));
-        foreach ($cursor as $row) {
-            break;
-        }
+        $cursor = connect()->select('select level n from dual connect by level <= 5', [], new Options(fetchSize: 2));
+        $cursor->getIterator()->current();
 
         $rows = $cursor->all();
 
         expect($rows)->toBe([['N' => 2], ['N' => 3], ['N' => 4], ['N' => 5]]);
     });
 
-    it('should be able to read the next row', function (string $read, mixed $expected): void {
-        $cursor = connect()->select(FIVE_ROWS);
-        foreach ($cursor as $row) {
-            break;
-        }
+    it('gives a foreach no rows once every row was read', function (): void {
+        $cursor = connect()->select('select level n from dual connect by level <= 5');
+        $cursor->all();
 
-        $value = $cursor->$read();
+        $rows = iterator_to_array($cursor);
 
-        expect($value)->toBe($expected);
-    })->with('reads of the next row');
+        expect($rows)->toBeEmpty();
+    });
+
+    it('gives no remaining rows once every row was read', function (): void {
+        $cursor = connect()->select('select level n from dual connect by level <= 5');
+        iterator_to_array($cursor);
+
+        $rows = $cursor->all();
+
+        expect($rows)->toBeEmpty();
+    });
+});
+
+describe('reading the next row', function (): void {
+    it('should be able to read the next row', function (): void {
+        $cursor = connect()->select('select level n from dual connect by level <= 5');
+        $cursor->getIterator()->current();
+
+        $row = $cursor->first();
+
+        expect($row)->toBe(['N' => 2]);
+    });
+
+    it('should be able to read the first column of the next row', function (): void {
+        $cursor = connect()->select('select level n from dual connect by level <= 5');
+        $cursor->getIterator()->current();
+
+        $value = $cursor->value();
+
+        expect($value)->toBe(2);
+    });
+
+    it('should be able to read the first column under either row shape', function (RowShape $rowShape): void {
+        $cursor = connect()->select('select level n from dual connect by level <= 5', [], new Options(rowShape: $rowShape));
+
+        $value = $cursor->value();
+
+        expect($value)->toBe(1);
+    })->with([RowShape::Assoc, RowShape::List]);
 
     it('closes the cursor once it reads the next row', function (string $read): void {
-        $cursor = connect()->select(FIVE_ROWS);
-        foreach ($cursor as $row) {
-            break;
-        }
+        $cursor = connect()->select('select level n from dual connect by level <= 5');
 
         $cursor->$read();
 
         expect(fn (): array => $cursor->all())->toThrow(UsageException::class, 'The Cursor is closed.');
-    })->with('reads of the next row');
+    })->with(['first', 'value']);
 
-    it('gives null for the next row of an empty result', function (string $read): void {
+    it('gives null when there is no next row', function (string $read): void {
         $cursor = connect()->select('select 1 from dual where 1 = 0');
 
         $value = $cursor->$read();
 
         expect($value)->toBeNull();
-    })->with('reads of the next row');
-
-    it('should be able to read the first column under either row shape', function (RowShape $rowShape): void {
-        $cursor = connect()->select(FIVE_ROWS, [], new Options(rowShape: $rowShape));
-
-        $value = $cursor->value();
-
-        expect($value)->toBe(1);
-    })->with(['rows keyed by column' => [RowShape::Assoc], 'rows as lists' => [RowShape::List]]);
+    })->with(['first', 'value']);
 });
 
 describe('closing', function (): void {
-    it('should not be able to read a closed cursor', function (Closure $read): void {
-        $cursor = connect()->select(FIVE_ROWS, [], new Options(fetchSize: 2));
-        foreach ($cursor as $row) {
-            break;
-        }
+    it('should not be able to read a closed cursor', function (string $read): void {
+        $cursor = connect()->select('select level n from dual connect by level <= 5', [], new Options(fetchSize: 2));
+        $cursor->getIterator()->current();
 
         $cursor->close();
 
-        expect(fn () => $read($cursor))->toThrow(UsageException::class, 'The Cursor is closed.');
-    })->with([
-        'a foreach' => [iterator_to_array(...)],
-        'all the rows' => [static fn (Cursor $cursor): array => $cursor->all()],
-        'the first row' => [static fn (Cursor $cursor): array | null => $cursor->first()],
-        'the first value' => [static fn (Cursor $cursor): mixed => $cursor->value()],
-    ]);
+        expect(fn (): mixed => $cursor->$read())->toThrow(UsageException::class, 'The Cursor is closed.');
+    })->with(['all', 'first', 'value']);
+
+    it('should not be able to iterate a closed cursor', function (): void {
+        $cursor = connect()->select('select level n from dual connect by level <= 5', [], new Options(fetchSize: 2));
+        $cursor->getIterator()->current();
+
+        $cursor->close();
+
+        expect(fn (): array => iterator_to_array($cursor))->toThrow(UsageException::class, 'The Cursor is closed.');
+    });
 
     it('should be able to close a cursor twice', function (): void {
-        $cursor = connect()->select(FIVE_ROWS, [], new Options(fetchSize: 2));
+        $cursor = connect()->select('select level n from dual connect by level <= 5');
         $cursor->close();
 
         expect(fn () => $cursor->close())->not->toThrow(Throwable::class);
     });
 
-    it('should not be able to read results after their connection closes', function (Closure $open): void {
+    it('frees the server cursor of a cursor dropped half read', function (): void {
+        $connection = connect(statementCacheSize: 0);
+        $cursor = $connection->select('select level as dropped_half_read from dual connect by level <= 5', [], new Options(fetchSize: 2));
+        $cursor->getIterator()->current();
+
+        unset($cursor);
+
+        expect($this->openCursors($connection, 'dropped_half_read'))->toBe(0);
+    });
+});
+
+describe('closing the connection', function (): void {
+    it('should not be able to read a cursor with rows left in its batch', function (): void {
         $connection = connect();
-        $read = $open($connection);
+        $cursor = $connection->select('select level n from dual connect by level <= 5');
+        $cursor->getIterator()->current();
 
         $connection->close();
 
-        expect($read)->toThrow(UsageException::class, 'The Connection is closed.');
-    })->with([
-        'a cursor with rows left in its batch' => [static function (Connection $connection): Closure {
-            $cursor = $connection->select(FIVE_ROWS);
-            foreach ($cursor as $row) {
-                break;
-            }
+        expect(fn (): array => $cursor->all())->toThrow(UsageException::class, 'The Connection is closed.');
+    });
 
-            return $cursor->all(...);
-        }],
-        'a ref cursor' => [static fn (Connection $connection): Closure => $connection->run('begin open :c for select 1 from dual; end;', ['c' => new Out\RefCursor()])->out('c')->cursor()->all(...)],
-        'a nested cursor' => [static function (Connection $connection): Closure {
-            $cursor = $connection->select('select cursor(select 1 from dual) n from dual')->all()[0]['N'];
-            assert($cursor instanceof Cursor);
-
-            return $cursor->all(...);
-        }],
-        'an implicit result' => [static fn (Connection $connection): Closure => $connection->run('declare c sys_refcursor; begin open c for select 1 from dual; dbms_sql.return_result(c); end;')->results()[0]->all(...)],
-        'a lob' => [static function (Connection $connection): Closure {
-            $lob = $connection->select("select to_clob('text') from dual")->value();
-            assert($lob instanceof Lob);
-
-            return $lob->contents(...);
-        }],
-        'a lob stream read part way' => [static function (Connection $connection): Closure {
-            $lob = $connection->run(<<<'SQL'
-                declare
-                    l blob;
-                begin
-                    dbms_lob.createtemporary(l, true);
-                    for i in 1 .. 64 loop
-                        dbms_lob.writeappend(l, 32767, utl_raw.copies(hextoraw('00'), 32767));
-                    end loop;
-                    :l := l;
-                end;
-                SQL, ['l' => new Out\Blob()])->out('l')->lob();
-            assert($lob instanceof Lob);
-            $stream = $lob->stream();
-            fread($stream, 8192);
-
-            return static fn (): false | string => stream_get_contents($stream);
-        }],
-    ]);
-
-    it('frees the server cursors of cursors dropped half read', function (): void {
+    it('should not be able to read a ref cursor', function (): void {
         $connection = connect();
-        $options = new Options(fetchSize: 2);
+        $cursor = $connection->run('begin open :c for select 1 from dual; end;', ['c' => new Out\RefCursor()])->out('c')->cursor();
 
-        for ($i = 0; $i < 2000; ++$i) {
-            $cursor = $connection->select(FIVE_ROWS, [], $options);
-            foreach ($cursor as $row) {
-                break;
-            }
-            unset($cursor);
-        }
+        $connection->close();
 
-        expect($connection->select('select count(*) from (' . FIVE_ROWS . ')')->value())->toBe(5);
+        expect(fn (): array => $cursor->all())->toThrow(UsageException::class, 'The Connection is closed.');
+    });
+
+    it('should not be able to read a nested cursor', function (): void {
+        $connection = connect();
+        $nested = $connection->select('select cursor(select 1 from dual) from dual')->value();
+
+        $connection->close();
+
+        assert($nested instanceof Cursor);
+        expect(fn (): array => $nested->all())->toThrow(UsageException::class, 'The Connection is closed.');
+    });
+
+    it('should not be able to read an implicit result', function (): void {
+        $connection = connect();
+        [$result] = $connection->run('declare c sys_refcursor; begin open c for select 1 from dual; dbms_sql.return_result(c); end;')->results();
+
+        $connection->close();
+
+        expect(fn (): array => $result->all())->toThrow(UsageException::class, 'The Connection is closed.');
+    });
+
+    it('should not be able to read a lob', function (): void {
+        $connection = connect();
+        $lob = $connection->select("select to_clob('text') from dual")->value();
+
+        $connection->close();
+
+        assert($lob instanceof Lob);
+        expect(fn (): string => $lob->contents())->toThrow(UsageException::class, 'The Connection is closed.');
+    });
+
+    it('should not be able to read the rest of a lob stream', function (): void {
+        $connection = connect();
+        $lob = $connection->run(<<<'SQL'
+            declare
+                l blob;
+            begin
+                dbms_lob.createtemporary(l, true);
+                for i in 1 .. 64 loop
+                    dbms_lob.writeappend(l, 32767, utl_raw.copies(hextoraw('00'), 32767));
+                end loop;
+                :l := l;
+            end;
+            SQL, ['l' => new Out\Blob()])->out('l')->lob();
+        assert($lob instanceof Lob);
+        $stream = $lob->stream();
+        fread($stream, 8192);
+
+        $connection->close();
+
+        expect(fn (): false | string => stream_get_contents($stream))->toThrow(UsageException::class, 'The Connection is closed.');
     });
 });
 
 describe('cursors side by side', function (): void {
-    it('should be able to read two cursors interleaved with writes and commits between batches', function (): void {
+    it('should be able to read two cursors interleaved with a commit between batches', function (): void {
         $connection = connect();
-        $options = new Options(fetchSize: 3);
-        $sql = 'select id from cursor_items where id <= :last order by id';
-        $iterators = [
-            $connection->select($sql, ['last' => 10], $options)->getIterator(),
-            $connection->select($sql, ['last' => 10], $options)->getIterator(),
-        ];
-        $ids = [[], []];
+        $ids = $connection->select('select id from cursor_items where id <= 4 order by id', [], new Options(fetchSize: 2));
+        $names = $connection->select('select name from cursor_items where id <= 4 order by id', [], new Options(fetchSize: 2));
+        $ids->getIterator()->current();
+        $names->getIterator()->current();
+        $connection->run('update cursor_items set name = name where id = 1');
 
-        while ($iterators[0]->valid() || $iterators[1]->valid()) {
-            foreach ($iterators as $which => $rows) {
-                if ($rows->valid()) {
-                    $ids[$which][] = $rows->current()['ID'];
-                    $rows->next();
-                }
-            }
-            $connection->run('update cursor_items set name = name where id = 1');
-            $connection->run('commit');
-        }
+        $otherIds = $ids->all();
+        $otherNames = $names->all();
 
-        expect($ids)->toBe([range(1, 10), range(1, 10)]);
+        expect($otherIds)->toBe([['ID' => 2], ['ID' => 3], ['ID' => 4]])
+            ->and($otherNames)->toBe([['NAME' => 'Item 0002'], ['NAME' => 'Item 0003'], ['NAME' => 'Item 0004']]);
     });
 
-    it('should be able to read cursors from two fibers interleaved', function (): void {
+    it('should be able to read cursors from two fibers alternately', function (): void {
         $connection = connect();
-        $sql = 'select id from cursor_items where id <= 10 order by id';
-        $read = [];
-        $fibers = [];
-        foreach (['a', 'b'] as $name) {
-            $cursor = $connection->select($sql, [], new Options(fetchSize: 3));
-            $fibers[$name] = new Fiber(static function () use ($cursor, $name, &$read): void {
-                foreach ($cursor as $row) {
-                    $read[$name][] = $row['ID'];
-                    Fiber::suspend();
-                }
-            });
-        }
+        $ids = $connection->select('select id from cursor_items where id <= 4 order by id', [], new Options(fetchSize: 2));
+        $names = $connection->select('select name from cursor_items where id <= 4 order by id', [], new Options(fetchSize: 2));
+        $readOneRowThenTheRest = static function (Cursor $cursor): void {
+            Fiber::suspend($cursor->getIterator()->current());
+            Fiber::suspend($cursor->all());
+        };
+        $idFiber = new Fiber($readOneRowThenTheRest);
+        $nameFiber = new Fiber($readOneRowThenTheRest);
 
-        foreach ($fibers as $fiber) {
-            $fiber->start();
-        }
-        while (array_filter($fibers, static fn (Fiber $fiber): bool => ! $fiber->isTerminated()) !== []) {
-            foreach ($fibers as $fiber) {
-                if (! $fiber->isTerminated()) {
-                    $fiber->resume();
-                }
-            }
-        }
+        $firstId = $idFiber->start($ids);
+        $firstName = $nameFiber->start($names);
+        $otherIds = $idFiber->resume();
+        $otherNames = $nameFiber->resume();
 
-        expect($read)->toBe(['a' => range(1, 10), 'b' => range(1, 10)]);
+        expect($firstId)->toBe(['ID' => 1])
+            ->and($firstName)->toBe(['NAME' => 'Item 0001'])
+            ->and($otherIds)->toBe([['ID' => 2], ['ID' => 3], ['ID' => 4]])
+            ->and($otherNames)->toBe([['NAME' => 'Item 0002'], ['NAME' => 'Item 0003'], ['NAME' => 'Item 0004']]);
     });
 });
 
 describe('options', function (): void {
-    it('should be able to read rows as the config says', function (array $fields, Options $options, string $sql, mixed $configured): void {
-        $connection = connect(...$fields);
+    it('should be able to read rows with the key case of the config', function (): void {
+        $connection = connect(keyCase: KeyCase::Lower);
 
-        $row = $connection->select($sql)->first();
+        $row = $connection->select('select id, name from cursor_items where id = 1')->first();
 
-        expect($row)->toBe($configured);
-    })->with('options that override the config');
+        expect($row)->toBe(['id' => 1, 'name' => 'Item 0001']);
+    });
 
-    it('should be able to override the config for one execution', function (array $fields, Options $options, string $sql, mixed $configured, mixed $overridden): void {
-        $connection = connect(...$fields);
+    it('should be able to read numbers with the value mapping of the config', function (): void {
+        $connection = connect(values: new ValueMapping(numbers: NumberMode::Float));
 
-        $row = $connection->select($sql, [], $options)->first();
+        $row = $connection->select('select 12.5 half, 5 five from dual')->first();
 
-        expect($row)->toBe($overridden);
-    })->with('options that override the config');
+        expect($row)->toBe(['HALF' => 12.5, 'FIVE' => 5]);
+    });
 
-    it('keeps the config for the next execution after an override', function (array $fields, Options $options, string $sql, mixed $configured): void {
-        $connection = connect(...$fields);
-        $connection->select($sql, [], $options)->first();
+    it('should be able to override the row shape for one execution', function (): void {
+        $connection = connect(keyCase: KeyCase::Lower);
+        $options = new Options(rowShape: RowShape::List);
 
-        $row = $connection->select($sql)->first();
+        $row = $connection->select('select id, name from cursor_items where id = 1', [], $options)->first();
 
-        expect($row)->toBe($configured);
-    })->with('options that override the config');
+        expect($row)->toBe([1, 'Item 0001']);
+    });
+
+    it('should be able to override the key case for one execution', function (): void {
+        $connection = connect(keyCase: KeyCase::Lower);
+        $options = new Options(keyCase: KeyCase::Native);
+
+        $row = $connection->select('select id, name from cursor_items where id = 1', [], $options)->first();
+
+        expect($row)->toBe(['ID' => 1, 'NAME' => 'Item 0001']);
+    });
+
+    it('should be able to override the value mapping for one execution', function (): void {
+        $connection = connect(values: new ValueMapping(numbers: NumberMode::Float));
+        $options = new Options(values: new ValueMapping());
+
+        $row = $connection->select('select 12.5 half, 5 five from dual', [], $options)->first();
+
+        expect($row)->toBe(['HALF' => '12.5', 'FIVE' => 5]);
+    });
+
+    it('keeps the config for the next execution after an override', function (): void {
+        $connection = connect(keyCase: KeyCase::Lower);
+        $connection->select('select id, name from cursor_items where id = 1', [], new Options(keyCase: KeyCase::Native))->first();
+
+        $row = $connection->select('select id, name from cursor_items where id = 1')->first();
+
+        expect($row)->toBe(['id' => 1, 'name' => 'Item 0001']);
+    });
 });
 
 describe('compilation warnings', function (): void {

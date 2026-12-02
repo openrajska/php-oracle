@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Rajska\Oracle\Database\Tests\Functional\Statement\ImplicitResultTest;
 
 use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\DataType\Type;
 use Rajska\Oracle\Database\Statement\Column;
 use Rajska\Oracle\Database\Statement\KeyCase;
 use Rajska\Oracle\Database\Statement\NumberMode;
@@ -59,8 +60,8 @@ describe('implicit results', function (): void {
         [$items, $categories] = $execution->results();
 
         expect($execution->results())->toHaveCount(2)
-            ->and(array_column($items->all(), 'NAME'))->toBe(['Item 0001', 'Item 0002'])
-            ->and(array_column($categories->all(), 'NAME'))->toBe(['Plain', 'Ação', 'Café', 'Straße', '日本']);
+            ->and($items->all())->toBe([['ID' => 1, 'NAME' => 'Item 0001', 'PRICE' => '1.25'], ['ID' => 2, 'NAME' => 'Item 0002', 'PRICE' => '2.5']])
+            ->and($categories->all())->toBe([['ID' => 1, 'NAME' => 'Plain'], ['ID' => 2, 'NAME' => 'Ação'], ['ID' => 3, 'NAME' => 'Café'], ['ID' => 4, 'NAME' => 'Straße'], ['ID' => 5, 'NAME' => '日本']]);
     });
 
     it('should be able to read the out values of a block next to its implicit results', function (): void {
@@ -100,7 +101,11 @@ describe('implicit results', function (): void {
 
         $rows = $items->all();
 
-        expect(array_map(static fn (Column $column): string => $column->name, $items->columns()))->toBe(['id', 'name', 'price'])
+        expect($items->columns())->toEqual([
+            new Column(name: 'id', type: Type::Number, nullable: false, precision: 10, scale: 0, maxSize: null, objectType: null, vectorDimensions: null, vectorFormat: null, sparse: false),
+            new Column(name: 'name', type: Type::Varchar, nullable: false, precision: null, scale: null, maxSize: 100, objectType: null, vectorDimensions: null, vectorFormat: null, sparse: false),
+            new Column(name: 'price', type: Type::Number, nullable: false, precision: 10, scale: 2, maxSize: null, objectType: null, vectorDimensions: null, vectorFormat: null, sparse: false),
+        ])
             ->and($rows)->toBe([[1, 'Item 0001', 1.25], [2, 'Item 0002', 2.5], [3, 'Item 0003', 3.75], [4, 'Item 0004', 5], [5, 'Item 0005', 6.25], [6, 'Item 0006', 7.5], [7, 'Item 0007', 8.75]]);
     });
 });
