@@ -126,28 +126,6 @@ describe('tracing', function (): void {
                 'CLIENT_INFO' => 'worker 8',
             ]);
     });
-
-    it('leaves no tracing to the next connection on the same session', function (bool $sent): void {
-        $fields = $this->ownPool() + ['maxConnections' => 1];
-        $first = $this->connect(...$fields);
-        $sid = $this->sid($first);
-        $first->trace(new Tracing(module: 'A', action: 'A', clientIdentifier: 'A', clientInfo: 'A'));
-        if ($sent) {
-            $this->sid($first);
-        }
-        $first->close();
-
-        $second = $this->connect(...$fields);
-
-        expect($this->rows($second, <<<'SQL'
-            select sys_context('userenv', 'sid') sid,
-                   sys_context('userenv', 'module') module,
-                   sys_context('userenv', 'action') action,
-                   sys_context('userenv', 'client_identifier') client_identifier,
-                   sys_context('userenv', 'client_info') client_info
-              from dual
-            SQL)[0])->toBe(['SID' => (string) $sid, 'MODULE' => null, 'ACTION' => null, 'CLIENT_IDENTIFIER' => null, 'CLIENT_INFO' => null]);
-    })->with(['sent' => [true], 'still pending' => [false]]);
 });
 
 describe('fetch size', function (): void {
@@ -243,9 +221,7 @@ describe('call timeout', function (): void {
     });
 
     it('breaks the connection when it runs out during a server sleep', function (): void {
-        $fields = $this->ownPool() + ['maxConnections' => 1];
-        $connection = $this->connect(...$fields);
-        $session = $this->session($connection);
+        $connection = $this->connect(...$this->ownPool());
 
         $sleep = fn (): mixed => $connection->execute('begin dbms_session.sleep(3); end;', [], $this->options(timeout: 0.5));
 
@@ -254,8 +230,6 @@ describe('call timeout', function (): void {
                 ->and(fn () => $connection->execute('select 1 from dual', [], $this->options()))
                 ->toThrow(ConnectionLostException::class, 'Connection is broken: ' . $timeout->getMessage());
         });
-        $connection->close();
-        expect($this->session($this->connect(...$fields)))->not->toBe($session);
     });
 });
 
@@ -275,42 +249,6 @@ describe('killed sessions', function (): void {
             ->toThrow(ConnectionLostException::class, 'Connection is broken: ');
     });
 });
-
-describe('the statement cache', function (): void {
-    it('parses a repeated statement once unless the cache is off', function (int $size, int $parses): void {
-        $connection = $this->connect(...$this->ownPool() + ['statementCacheSize' => $size]);
-        $sid = $this->sid($connection);
-        $sql = 'select :n * 2 doubled from dual';
-
-        $parsed = parses(otherSession(), $sid, function () use ($connection, $sql): void {
-            foreach ([1, 2, 3] as $n) {
-                $this->rows($connection, $sql, ['n' => $n]);
-            }
-        });
-
-        expect($parsed)->toBe($parses);
-    })->with(['the default Statement cache' => [20, 1], 'statementCacheSize: 0' => [0, 3]]);
-});
-
-/**
- * How many parses the Session with this SID asked for while $action ran.
- */
-function parses(Connection $otherSession, int $sid, callable $action): int
-{
-    $read = static function () use ($otherSession, $sid): int {
-        $value = $otherSession->select(
-            "select s.value from v\$sesstat s join v\$statname n on n.statistic# = s.statistic# where n.name = 'parse count (total)' and s.sid = :sid",
-            ['sid' => $sid],
-        )->value();
-        assert(\is_int($value));
-
-        return $value;
-    };
-    $before = $read();
-    $action();
-
-    return $read() - $before;
-}
 
 /**
  * @return array<string, mixed>

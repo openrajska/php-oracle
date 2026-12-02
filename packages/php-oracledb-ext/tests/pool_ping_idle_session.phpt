@@ -6,15 +6,6 @@ should be able to ping a session idle for longer than the ping interval
 <?php
 require __DIR__ . '/connect.inc';
 
-use Rajska\Oracle\Database\Extension\Connection;
-
-function session(Connection $connection): string
-{
-    $sql = "select sid || ',' || serial# as id from v\$session where sid = sys_context('userenv', 'sid')";
-
-    return $connection->query($sql, [], options())['cursor']->fetchBatch()[0]['ID'];
-}
-
 $pool = ['maxConnections' => 2, 'pingInterval' => 1000];
 // The crate ends a Session's first loan with a round trip of its own, which
 // would drop a killed Session without a ping: kill one on its second loan.
@@ -26,7 +17,7 @@ $live = connection($pool);
 $killed = connection($pool);
 $liveSession = session($live);
 $killedSession = session($killed);
-connection(['standalone' => true])->execute("alter system kill session '$killedSession'", [], options());
+kill($killedSession, immediate: false);
 $live->close();
 $killed->close();
 usleep(1_500_000);

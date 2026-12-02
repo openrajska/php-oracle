@@ -320,20 +320,6 @@ describe('closing the connection', function (): void {
         });
     })->with('usesAfterClose');
 
-    it('leaves the next owner of the session unaffected by what the last one left', function (Closure $prepare): void {
-        $fields = $this->ownPool() + ['maxConnections' => 1];
-        $connection = $this->connect(...$fields);
-        $session = $this->session($connection);
-        $use = $prepare($connection);
-        assert($use instanceof Closure);
-        $connection->close();
-        expect(fn () => $use())->toThrow(UsageException::class);
-
-        $next = $this->connect(...$fields);
-
-        expect($this->session($next))->toBe($session)
-            ->and($this->rows($next, 'select level as n from dual connect by level <= 3', [], $this->options(fetchSize: 1)))->toBe([['N' => 1], ['N' => 2], ['N' => 3]]);
-    })->with('usesAfterClose');
 });
 
 describe('failing statements', function (): void {

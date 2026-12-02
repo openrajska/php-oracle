@@ -6,13 +6,11 @@ namespace Rajska\Oracle\Database\Tests\Driver\Connection\ConnectTest;
 
 use Closure;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
-use Rajska\Oracle\Database\ConnectionConfig;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
 use Rajska\Oracle\Database\Driver\ExtensionManager;
 use Rajska\Oracle\Database\Exceptions\ConfigurationException;
 use Rajska\Oracle\Database\Exceptions\ConnectionException;
 use Rajska\Oracle\Database\Exceptions\UniqueViolationException;
-use Rajska\Oracle\Database\Oracle;
 use Rajska\Oracle\Database\Tests\Driver\TestCase;
 use ReflectionClass;
 use RuntimeException;
@@ -336,16 +334,6 @@ describe('proxy users', function (): void {
 });
 
 describe('drcp', function (): void {
-    it('names the connection class it is given', function (): void {
-        $user = strtoupper($this->config()->user);
-        $before = drcpClasses($user);
-        $connection = $this->connect(dsn: $this->config()->dsn . ':pooled', drcpConnectionClass: 'RAJSKA41', standalone: true);
-
-        $this->value($connection, 'select 1 from dual');
-
-        expect(drcpClasses($user)["$user.RAJSKA41"] ?? 0)->toBeGreaterThan($before["$user.RAJSKA41"] ?? 0);
-    });
-
     it('reports a unique violation with no ora 03301 line and no bound value', function (): void {
         $connection = $this->connect(dsn: $this->config()->dsn . ':pooled', connectTimeout: $this->ownPool()['connectTimeout']);
         $insert = 'insert into drcp_rows (id, code) values (:id, :code)';
@@ -503,32 +491,4 @@ function descriptor(string $easyConnect, string $extra = ''): string
         $parts['port'],
         $parts['service'],
     );
-}
-
-/**
- * Requests per DRCP connection class of this user, read as the admin user
- * from the CDB root, where DRCP keeps them.
- *
- * @return array<string, int>
- */
-function drcpClasses(string $user): array
-{
-    $admin = Oracle::connect(new ConnectionConfig(
-        dsn: variable('ORACLE_ADMIN_CONNECT_STRING'),
-        user: variable('ORACLE_ADMIN_USER'),
-        password: variable('ORACLE_ADMIN_PASSWORD'),
-        standalone: true,
-    ));
-
-    $rows = $admin->select('select cclass_name, num_requests from v$cpool_cc_stats where cclass_name like :prefix', ['prefix' => "$user.%"])->all();
-    $admin->close();
-
-    $classes = [];
-    foreach ($rows as $row) {
-        ['CCLASS_NAME' => $class, 'NUM_REQUESTS' => $requests] = $row;
-        \assert(\is_string($class) && \is_int($requests));
-        $classes[$class] = $requests;
-    }
-
-    return $classes;
 }

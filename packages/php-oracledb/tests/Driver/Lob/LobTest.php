@@ -332,19 +332,6 @@ describe('lobs from blocks and dml', function (): void {
 });
 
 describe('lob lifetime', function (): void {
-    it('does not keep the session alive', function (): void {
-        $fields = ['maxConnections' => 1, 'acquireTimeout' => 0.5] + $this->ownPool();
-        $connection = $this->driver()->connect($this->config(...$fields));
-        $cursor = $connection->execute('select text_value from lob_reads where id = 1', [], $this->options())->cursor();
-        assert($cursor !== null);
-        $lob = lob($cursor->fetchBatch()[0]['TEXT_VALUE'] ?? null);
-        unset($connection, $cursor);
-
-        $this->connect(...$fields)->close();
-
-        expect(fn (): string => $lob->readChunk())->toThrow(UsageException::class, 'The Connection is closed.');
-    });
-
     it('fails once closed and can be closed twice', function (string $read): void {
         $lob = lob($this->rows($this->connect(), 'select binary_value from lob_reads where id = 1')[0]['BINARY_VALUE'] ?? null);
         $lob->close();

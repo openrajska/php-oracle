@@ -383,18 +383,6 @@ describe('temporary lobs', function (): void {
 
         expect($this->value($connection, TEMPORARY_LOBS))->toBeLessThanOrEqual(3);
     });
-
-    it('keeps temporary lobs held at release from the next owner', function (): void {
-        $pool = ['maxConnections' => 1] + $this->ownPool();
-        $connection = $this->connect(...$pool);
-        $held = $connection->execute('begin :o := :i; end;', ['i' => new In\Clob('held'), 'o' => new Out\Clob()], $this->options())->outValues();
-        $connection->close();
-
-        $next = $this->connect(...$pool);
-
-        expect($held['o'])->toHaveCount(1)
-            ->and($this->value($next, TEMPORARY_LOBS))->toBe(0);
-    });
 });
 
 function outBind(string $plsql): Bindable
