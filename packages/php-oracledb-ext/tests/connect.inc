@@ -2,7 +2,7 @@
 
 use Rajska\Oracle\Database\Extension\Connection;
 
-function connection(): Connection
+function connection(array $pool = []): Connection
 {
     return Connection::connect(
         [
@@ -19,6 +19,7 @@ function connection(): Connection
             'acquireTimeout' => 5000,
             'statementCacheSize' => 20,
             'standalone' => false,
+            ...$pool,
         ],
         [
             'tracing' => ['module' => null, 'action' => null, 'clientIdentifier' => null, 'clientInfo' => null],
