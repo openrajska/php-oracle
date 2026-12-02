@@ -12,7 +12,7 @@ use oracledb::{
     DB_TYPE_VARCHAR, DbType, OracleNumber, ToDbValue,
 };
 
-use crate::bind::{MAX_VARCHAR2, exact_number};
+use crate::bind::{MAX_VARCHAR2, binary_float, exact_number};
 use crate::error::Error;
 use crate::json;
 use crate::object::{self, Describe};
@@ -144,8 +144,8 @@ pub fn read(name: &str, object: &ZendObject, describe: &Describe<'_>) -> Result<
         }
         "binaryFloat" => Box::new(
             scalar(name, value, "an int or a float", float)?
-                // BINARY_FLOAT: the nearest f32.
-                .map(|v| v as f32),
+                .map(|v| binary_float(&format!("Bind '{name}'"), v))
+                .transpose()?,
         ),
         "binaryDouble" => Box::new(scalar(name, value, "an int or a float", float)?),
         "boolean" => Box::new(scalar(name, value, "a bool", Zval::bool)?),

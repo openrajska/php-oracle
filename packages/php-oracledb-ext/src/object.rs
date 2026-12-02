@@ -31,7 +31,7 @@ use oracledb::{
     OracleNumber, OracleTimestamp, Row, ToDbValue,
 };
 
-use crate::bind::{MAX_VARCHAR2, exact};
+use crate::bind::{MAX_VARCHAR2, binary_float, exact};
 use crate::error::{self, Error};
 use crate::options::{KeyCase, Options};
 use crate::pool::TypeNotes;
@@ -572,9 +572,8 @@ fn scalar(what: &Path<'_>, metadata: &Metadata, value: Option<&Zval>) -> Result<
             .double()
             .or_else(|| value.long().map(|v| v as f64))
             .ok_or_else(|| wrong("an int or a float"))?;
-        #[allow(clippy::cast_possible_truncation)] // BINARY_FLOAT: the nearest f32
         Ok(if db_type == DB_TYPE_BINARY_FLOAT {
-            Value::Float(float as f32)
+            Value::Float(binary_float(&what.to_string(), float)?)
         } else {
             Value::Double(float)
         })

@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Tests\Driver\Values\ObjectTest;
 
+use Closure;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -261,6 +262,20 @@ dataset('mistakes', function () {
     yield 'an int for a VARCHAR2 element' => [new In\Collection('obj_string_varray', [1]), "Bind 'i', element 0: a VARCHAR2(100) holds a string or null, not int."];
     yield 'a string for a timestamp' => [new In\Struct('obj_all_scalars', ['C_DATE' => 'today'] + allScalars()), "Bind 'i', attribute C_DATE: the text is not a DATE as TemporalMode::String writes it, such as '2026-03-01 10:00:00'."];
     yield 'a nested Object of the wrong shape' => [new In\Struct('obj_polygon', ['name' => 'p', 'vertices' => [1]]), "Bind 'i', attribute VERTICES, element 0: the value must be an array keyed by attribute name or null."];
+});
+
+/**
+ * @return iterable<string, array{Closure(): Bindable, string}>
+ */
+dataset('attributes beyond their type', function () {
+    $hours = new DateInterval('PT0S');
+    $hours->h = intdiv(\PHP_INT_MAX, 1000);
+
+    $years = new DateInterval('PT0S');
+    $years->y = intdiv(\PHP_INT_MAX, 6);
+    yield 'a float beyond BINARY_FLOAT' => [fn (): Bindable => new In\Struct('obj_all_scalars', ['C_FLOAT' => 1e300] + allScalars()), "Bind 'i', attribute C_FLOAT: this float is outside BINARY_FLOAT's range (beyond ±3.4e38)."];
+    yield 'an INTERVAL DAY TO SECOND too large' => [fn (): Bindable => new In\Struct('obj_all_scalars', ['C_IDS' => $hours] + allScalars()), "Bind 'i', attribute C_IDS: the interval has too many days for an INTERVAL DAY TO SECOND."];
+    yield 'an INTERVAL YEAR TO MONTH too large' => [fn (): Bindable => new In\Struct('obj_all_scalars', ['C_IYM' => $years] + allScalars()), "Bind 'i', attribute C_IYM: the interval has too many years for an INTERVAL YEAR TO MONTH."];
 });
 
 describe('reading objects', function (): void {
@@ -666,6 +681,15 @@ describe('binding objects', function (): void {
 
         expect($trips)->toBe(0);
     })->with('mistakes');
+
+    it('refuses an attribute beyond its type and the connection stays usable', function (Bindable $bind, string $message): void {
+        $connection = $this->connect();
+
+        $binding = fn (): mixed => $connection->execute(ECHO_BLOCK, ['i' => $bind, 'o' => new Out\Number()], $this->options());
+
+        expect($binding)->toThrow(UsageException::class, $message)
+            ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
+    })->with('attributes beyond their type');
 });
 
 describe('type names', function (): void {

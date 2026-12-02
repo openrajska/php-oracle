@@ -481,6 +481,19 @@ pub fn exact(value: f64) -> Option<OracleNumber> {
     }
 }
 
+/// A float as the nearest BINARY_FLOAT. NaN and ±INF bind as themselves; a
+/// finite float that would become INF is refused.
+pub fn binary_float(what: &str, value: f64) -> Result<f32, Error> {
+    #[allow(clippy::cast_possible_truncation)] // the nearest f32, checked below
+    let narrowed = value as f32;
+    if narrowed.is_infinite() && value.is_finite() {
+        return Err(Error::usage(format!(
+            "{what}: this float is outside BINARY_FLOAT's range (beyond ±3.4e38)."
+        )));
+    }
+    Ok(narrowed)
+}
+
 fn out_of_number_range(name: &str) -> Error {
     Error::usage(format!(
         "Bind '{name}': this float is outside NUMBER's range (NaN, INF, or beyond 1e-130..1e126); bind it with In\\BinaryDouble."

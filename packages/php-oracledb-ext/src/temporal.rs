@@ -797,9 +797,13 @@ pub fn interval_ds_of(what: &str, value: &Zval) -> Result<Option<OracleIntervalD
             "{what}: an IntervalDs holds days and smaller units, but the DateInterval has years or months; bind those with In\\IntervalYm."
         )));
     }
-    let seconds =
-        ((interval.days * 24 + interval.hours) * 60 + interval.minutes) * 60 + interval.seconds;
-    let total = i128::from(seconds) * 1_000_000 + i128::from(interval.microseconds);
+    // In i128 no sum of i64 fields can overflow; the range check below
+    // refuses what an INTERVAL cannot hold.
+    let seconds = ((i128::from(interval.days) * 24 + i128::from(interval.hours)) * 60
+        + i128::from(interval.minutes))
+        * 60
+        + i128::from(interval.seconds);
+    let total = seconds * 1_000_000 + i128::from(interval.microseconds);
     let total = if interval.invert { -total } else { total };
     let day = 86_400 * 1_000_000_i128;
     let days = i32::try_from(total / day).map_err(|_| {
@@ -844,7 +848,7 @@ pub fn interval_ym_of(what: &str, value: &Zval) -> Result<Option<OracleIntervalY
             "{what}: an IntervalYm holds years and months only, but the DateInterval has days or smaller units; bind those with In\\IntervalDs."
         )));
     }
-    let months = interval.years * 12 + interval.months;
+    let months = i128::from(interval.years) * 12 + i128::from(interval.months);
     let months = if interval.invert { -months } else { months };
     let years = i32::try_from(months / 12).map_err(|_| {
         Error::usage(format!(
