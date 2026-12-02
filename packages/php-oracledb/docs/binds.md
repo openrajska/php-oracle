@@ -107,7 +107,8 @@ new InOut\Clob($text);      // IN OUT: sends the value, reads it back
 |---|---|
 | `Varchar`, `Char`, `NVarchar`, `NChar` | `?string`, `Stringable`, up to 32767 bytes |
 | `Number` | `int`, `float`, a decimal string, `null` |
-| `BinaryFloat`, `BinaryDouble` | `int`, `float`, `null` |
+| `BinaryFloat` | `int`, `float` (finite ones up to ±3.4e38; NaN and ±INF too), `null` |
+| `BinaryDouble` | `int`, `float`, `null` |
 | `PlsInteger` | `?int` |
 | `Boolean` | `?bool` |
 | `Date`, `Timestamp`, `TimestampTz`, `TimestampLtz` | `?DateTimeInterface` |

@@ -4,7 +4,7 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Binds\In;
 
-use Rajska\Oracle\Database\Binds\Concerns\BindsFloat;
+use Rajska\Oracle\Database\Binds\Concerns\BindsBinaryFloat;
 use Rajska\Oracle\Database\Binds\SendsValue;
 
 /**
@@ -12,5 +12,5 @@ use Rajska\Oracle\Database\Binds\SendsValue;
  */
 final readonly class BinaryFloat implements SendsValue
 {
-    use BindsFloat;
+    use BindsBinaryFloat;
 }

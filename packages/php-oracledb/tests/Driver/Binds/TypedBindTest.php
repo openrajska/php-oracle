@@ -51,6 +51,8 @@ dataset('classes', function () {
     yield 'Number from a float' => ['number', fn (): Bindable => new In\Number(0.1), '0.1', fn (): Bindable => new Out\Number(), fn (): Bindable => new InOut\Number(0.5), 'io * 3', '1.5'];
     yield 'BinaryFloat' => ['binary_float', fn (): Bindable => new In\BinaryFloat(0.1), 0.1, fn (): Bindable => new Out\BinaryFloat(), fn (): Bindable => new InOut\BinaryFloat(1.5), 'io * 2', 3.0];
     yield 'BinaryDouble' => ['binary_double', fn (): Bindable => new In\BinaryDouble(0.1), 0.1, fn (): Bindable => new Out\BinaryDouble(), fn (): Bindable => new InOut\BinaryDouble(2), 'io / 4', 0.5];
+    yield 'BinaryFloat NaN' => ['binary_float', fn (): Bindable => new In\BinaryFloat(\NAN), \NAN, fn (): Bindable => new Out\BinaryFloat(), fn (): Bindable => new InOut\BinaryFloat(\INF), '-io', -\INF];
+    yield 'BinaryFloat INF' => ['binary_float', fn (): Bindable => new In\BinaryFloat(\INF), \INF, fn (): Bindable => new Out\BinaryFloat(), fn (): Bindable => new InOut\BinaryFloat(\NAN), 'io', \NAN];
     yield 'BinaryDouble NaN' => ['binary_double', fn (): Bindable => new In\BinaryDouble(\NAN), \NAN, fn (): Bindable => new Out\BinaryDouble(), fn (): Bindable => new InOut\BinaryDouble(\INF), '-io', -\INF];
     yield 'PlsInteger' => ['pls_integer', fn (): Bindable => new In\PlsInteger(-2147483648), -2147483648, fn (): Bindable => new Out\PlsInteger(), fn (): Bindable => new InOut\PlsInteger(41), 'io + 1', 42];
     yield 'Boolean' => ['boolean', fn (): Bindable => new In\Boolean(true), true, fn (): Bindable => new Out\Boolean(), fn (): Bindable => new InOut\Boolean(false), 'not io', true];
@@ -120,6 +122,28 @@ dataset('incompatibleIntervals', function () {
     yield 'IntervalYm with a fraction' => [static fn (): In\IntervalYm => new In\IntervalYm($fraction), 'An INTERVAL YEAR TO MONTH bind takes years and months only'];
 });
 
+/**
+ * @return iterable<string, array{Closure(): Bindable}>
+ */
+dataset('floats beyond binary_float', function () {
+    yield 'In' => [static fn (): In\BinaryFloat => new In\BinaryFloat(1e300)];
+    yield 'InOut' => [static fn (): InOut\BinaryFloat => new InOut\BinaryFloat(-1e300)];
+});
+
+/**
+ * @return iterable<string, array{Closure(): Bindable, non-empty-string}>
+ */
+dataset('intervals too large', function () {
+    $days = 'An INTERVAL DAY TO SECOND bind takes at most 2147483647 days, but the DateInterval adds up to more.';
+    $years = 'An INTERVAL YEAR TO MONTH bind takes at most 2147483647 years, but the DateInterval adds up to more.';
+    yield 'IntervalDs of days' => [static fn (): In\IntervalDs => new In\IntervalDs(interval('d', \PHP_INT_MAX)), $days];
+    yield 'IntervalDs of hours' => [static fn (): In\IntervalDs => new In\IntervalDs(interval('h', intdiv(\PHP_INT_MAX, 1000))), $days];
+    yield 'IntervalDs of minutes' => [static fn (): InOut\IntervalDs => new InOut\IntervalDs(interval('i', \PHP_INT_MAX)), $days];
+    yield 'IntervalDs of seconds' => [static fn (): In\IntervalDs => new In\IntervalDs(interval('s', \PHP_INT_MAX)), $days];
+    yield 'IntervalYm of years' => [static fn (): In\IntervalYm => new In\IntervalYm(interval('y', intdiv(\PHP_INT_MAX, 6))), $years];
+    yield 'IntervalYm of years in out' => [static fn (): InOut\IntervalYm => new InOut\IntervalYm(interval('y', \PHP_INT_MAX)), $years];
+});
+
 describe('temporal binds', function (): void {
     it('binds each temporal class in, out and in out through its plsql type', function (string $plsql, Bindable $in, string $out, Bindable $outBind, Bindable $inOut, string $change, string $changed): void {
         $connection = $this->connect();
@@ -182,6 +206,10 @@ describe('temporal binds', function (): void {
             expect($thrown->getMessage())->toStartWith($message);
         });
     })->with('incompatibleIntervals');
+
+    it('refuses an interval too large for its type when the bind is built', function (Closure $bind, string $message): void {
+        expect($bind)->toThrow(UsageException::class, $message);
+    })->with('intervals too large');
 });
 
 describe('scalar binds', function (): void {
@@ -262,6 +290,10 @@ describe('scalar binds', function (): void {
             ->and($negative)->toBe('-0.5')
             ->and($long)->toBe('12345678901234567890.123456789');
     });
+
+    it('refuses a finite float beyond the binary float range when the bind is built', function (Closure $bind): void {
+        expect($bind)->toThrow(UsageException::class, 'A BINARY_FLOAT bind takes floats up to ±3.4e38, NaN and ±INF; bind a larger one with In\BinaryDouble.');
+    })->with('floats beyond binary_float');
 
     it('refuses a varchar of bytes that are not utf8 before any round trip', function (): void {
         $connection = $this->connect();
@@ -489,6 +521,17 @@ describe('out values', function (): void {
             ]);
     })->with(NumberMode::cases())->with(TemporalMode::cases())->with(LobMode::cases());
 });
+
+/**
+ * A `DateInterval` with one field set, beyond what an interval spec can write.
+ */
+function interval(string $field, int $value): DateInterval
+{
+    $interval = new DateInterval('PT0S');
+    $interval->{$field} = $value;
+
+    return $interval;
+}
 
 /**
  * A value as the tests compare it: NaN, which equals nothing, as text.
