@@ -126,6 +126,24 @@ $handleRequest($connection, 1);
 Under PHP-FPM, the objects of a request are gone when it ends, so the Release
 happens by itself; the rule still holds within a request.
 
+## Forked processes
+
+A child of `pcntl_fork()` (spatie/fork, pcntl workers) inherits its parent's
+Connections, but cannot use them: every call on one, or on its Cursors and
+Lobs, throws `UsageException` before anything goes to the database. The
+child opens its own Connection. When the child ends, it frees what it
+inherited without touching the parent's Session or transaction.
+
+```php
+$connection = Oracle::connect($config);
+
+if (pcntl_fork() === 0) {
+    $child = Oracle::connect($config);
+    $child->run("insert into customers (name) values ('From the child')");
+    exit;
+}
+```
+
 ## Broken Connections
 
 When the Session is lost (killed, network failure, server crash) or the

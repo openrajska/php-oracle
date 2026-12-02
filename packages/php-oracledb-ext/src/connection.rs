@@ -103,13 +103,22 @@ impl ConnState {
         lock(&self.inner)
     }
 
-    /// The Session, or why this Connection cannot be used: released
-    /// (`usage`), then Broken (`connection_lost`).
+    /// The Session, or why this Connection cannot be used: released or
+    /// inherited by a forked child (`usage`), then Broken
+    /// (`connection_lost`).
+    ///
+    /// A forked child's copy shares the parent's socket: whatever it sent
+    /// would mix with the parent's calls and join the parent's transaction.
     fn lease(inner: &Inner) -> Result<&Lease, Error> {
         let lease = inner
             .lease
             .as_ref()
             .ok_or_else(|| Error::usage("The Connection is closed."))?;
+        if lease.is_inherited() {
+            return Err(Error::usage(
+                "The Connection was opened by another process; connect again in this one.",
+            ));
+        }
         match &inner.broken {
             Some(broken) => Err(Error::broken(broken.code, &broken.message)),
             None => Ok(lease),

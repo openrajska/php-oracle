@@ -805,6 +805,7 @@ mod tests {
 
     use super::{Lease, PoolKey, Registry, SharedPool, connect_standalone, lock};
     use crate::connection::ConnState;
+    use crate::error::Kind;
 
     /// A key of its own per call, so no two tests share a Pool.
     fn key() -> PoolKey {
@@ -1009,6 +1010,23 @@ mod tests {
         let lease = connect_standalone(&key()).unwrap();
 
         assert_the_parent_keeps_its_session_when_a_child_frees_it(lease, || {});
+    }
+
+    /// A forked child cannot use the Connection it inherited: the call fails
+    /// as `usage` before anything goes to the server, and the parent's
+    /// Session works on.
+    #[test]
+    #[cfg(unix)]
+    fn a_forked_child_cannot_use_an_inherited_connection() {
+        let _one = one_at_a_time();
+        let connection = ConnState::new(connect_standalone(&key()).unwrap(), None);
+
+        assert!(in_child(|| {
+            let ping = connection.with(|session| Ok(session.ping()?));
+            ping.is_err_and(|e| e.kind() == Kind::Usage)
+        }));
+
+        connection.with(|session| Ok(session.ping()?)).unwrap();
     }
 
     /// The parent holds an uncommitted row and an open Cursor on `lease`,
