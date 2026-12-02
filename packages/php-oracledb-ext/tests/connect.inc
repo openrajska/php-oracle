@@ -51,6 +51,28 @@ function sid(Connection $connection): int
 }
 
 /**
+ * Which Session is behind a Connection: `sid,serial#`, unique per logon (a
+ * SID alone is reused by the next Session in its slot).
+ */
+function session(Connection $connection): string
+{
+    $sql = "select sid || ',' || serial# as id from v\$session where sid = sys_context('userenv', 'sid')";
+
+    return $connection->query($sql, [], options())['cursor']->fetchBatch()[0]['ID'];
+}
+
+/**
+ * Kills the Session `$session` (`sid,serial#`) as a DBA would: `immediate`
+ * ends it at once, otherwise its next call gets ORA-00028 first.
+ */
+function kill(string $session, bool $immediate = true): void
+{
+    $dba = connection(['standalone' => true]);
+    $dba->execute("alter system kill session '$session'" . ($immediate ? ' immediate' : ''), [], options());
+    $dba->close();
+}
+
+/**
  * How many round trips the Session `$sid` makes while `$action` runs, read
  * from another Session so the reading costs it none.
  */

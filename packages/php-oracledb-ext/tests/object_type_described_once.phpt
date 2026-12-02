@@ -4,38 +4,12 @@ describes an object type with round trips only on its first use in a session
 <?php require __DIR__ . '/skipif.inc'; ?>
 --FILE--
 <?php
-
-namespace Rajska\Oracle\Database\Binds;
-
-interface Bindable
-{
-}
-
-namespace Rajska\Oracle\Database\Binds\In;
-
-final class Collection implements \Rajska\Oracle\Database\Binds\Bindable
-{
-    public function __construct(public string $name, public ?array $value)
-    {
-    }
-}
-
-namespace Rajska\Oracle\Database\Binds\Out;
-
-final class Collection implements \Rajska\Oracle\Database\Binds\Bindable
-{
-    public function __construct(public string $name)
-    {
-    }
-}
-
-namespace Test;
+require __DIR__ . '/connect.inc';
+require __DIR__ . '/binds.inc';
 
 use Rajska\Oracle\Database\Binds\In;
 use Rajska\Oracle\Database\Binds\Out;
 use Rajska\Oracle\Database\Extension\Connection;
-
-require __DIR__ . '/connect.inc';
 
 function echoes(Connection $connection, string $type): void
 {

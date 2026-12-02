@@ -4,25 +4,11 @@ reads fetch size rows per round trip from a query, a REF CURSOR and an implicit 
 <?php require __DIR__ . '/skipif.inc'; ?>
 --FILE--
 <?php
-
-namespace Rajska\Oracle\Database\Binds;
-
-interface Bindable
-{
-}
-
-namespace Rajska\Oracle\Database\Binds\Out;
-
-final class RefCursor implements \Rajska\Oracle\Database\Binds\Bindable
-{
-}
-
-namespace Test;
+require __DIR__ . '/connect.inc';
+require __DIR__ . '/binds.inc';
 
 use Rajska\Oracle\Database\Binds\Out\RefCursor;
 use Rajska\Oracle\Database\Extension\Connection;
-
-require __DIR__ . '/connect.inc';
 
 $levels = 'select level n from dual connect by level <= 25';
 $kinds = [

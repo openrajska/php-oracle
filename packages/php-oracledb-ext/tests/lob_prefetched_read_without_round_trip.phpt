@@ -4,26 +4,12 @@ should be able to read a lob within the prefetch size from any cursor without a 
 <?php require __DIR__ . '/skipif.inc'; ?>
 --FILE--
 <?php
-
-namespace Rajska\Oracle\Database\Binds;
-
-interface Bindable
-{
-}
-
-namespace Rajska\Oracle\Database\Binds\Out;
-
-final class RefCursor implements \Rajska\Oracle\Database\Binds\Bindable
-{
-}
-
-namespace Test;
+require __DIR__ . '/connect.inc';
+require __DIR__ . '/binds.inc';
 
 use Rajska\Oracle\Database\Binds\Out\RefCursor;
 use Rajska\Oracle\Database\Extension\Connection;
 use Rajska\Oracle\Database\Extension\Lob;
-
-require __DIR__ . '/connect.inc';
 
 function read(Lob $lob): string
 {

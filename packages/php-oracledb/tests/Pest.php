@@ -37,16 +37,6 @@ function kill(int $sid, bool $immediate = true): void
 }
 
 /**
- * The Round trips the Session with this SID made while $action ran.
- *
- * @param callable(): mixed $action
- */
-function roundTrips(int $sid, callable $action): int
-{
-    return test()->roundTrips($sid, $action);
-}
-
-/**
  * A temporal value as the tests compare it: a date's fields with its signed
  * year, µs and zone (`+2026-03-01 10:00:00.000000 UTC`); an interval's fields
  * with its sign (`-0Y0M3DT4H5M6S.789000`); anything else as it is.
