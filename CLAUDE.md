@@ -1,5 +1,12 @@
 # CLAUDE.md
 
+## Packages
+
+Before working in a package, read its CLAUDE.md, and only that package's:
+
+- `packages/php-oracledb/` (Core, PHP): `packages/php-oracledb/CLAUDE.md`
+- `packages/php-oracledb-ext/` (Extension, Rust): `packages/php-oracledb-ext/CLAUDE.md`
+
 ## Commits
 
 - Every commit follows [CONTRIBUTING.md](CONTRIBUTING.md): Conventional Commits,

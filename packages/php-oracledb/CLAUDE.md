@@ -13,4 +13,5 @@ for it.
 ## Coding standards
 
 Before writing or reviewing code in this package, read
-[CODING_STANDARDS.md](CODING_STANDARDS.md).
+[CODING_STANDARDS.md](CODING_STANDARDS.md). Before writing or reviewing a test,
+read [TESTING_STANDARDS.md](TESTING_STANDARDS.md).
