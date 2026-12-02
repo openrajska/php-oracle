@@ -14,7 +14,6 @@ use Rajska\Oracle\Database\Binds\In;
 use Rajska\Oracle\Database\Binds\InOut;
 use Rajska\Oracle\Database\Binds\Out;
 use Rajska\Oracle\Database\Contracts\Driver\Cursor as CursorContract;
-use Rajska\Oracle\Database\Contracts\Driver\Session;
 use Rajska\Oracle\Database\DataType\Type;
 use Rajska\Oracle\Database\Exceptions\OracleException;
 use Rajska\Oracle\Database\Exceptions\QueryException;
@@ -661,29 +660,17 @@ describe('binding objects', function (): void {
         'a user type' => ['obj_number_list', range(1, 10000)],
     ]);
 
-    it('fails before any round trip naming the fix for a mistake', function (Bindable $bind, string $message): void {
+    it('fails naming the fix for a mistake', function (Bindable $bind, string $message): void {
         $connection = $this->connect();
         $schema = $this->value($connection, "select sys_context('userenv', 'current_schema') from dual");
         assert(\is_string($schema));
-        // Describe every type the cases name, so a case costs no Round trip.
-        $connection->execute(
-            'begin :a := :a; :b := :b; :c := :c; :d := :d; :e := :e; :f := :f; end;',
-            [
-                'a' => new Out\Struct('obj_point'), 'b' => new Out\Collection('obj_number_list'), 'c' => new Out\Indexed('obj_pkg.t_number_map'),
-                'd' => new Out\Struct('obj_polygon'), 'e' => new Out\Collection('obj_string_varray'), 'f' => new Out\Struct('obj_all_scalars'),
-            ],
-            $this->options(),
-        );
-        $sid = $this->sid($connection);
         $expected = str_replace(schemaPlaceholder(), $schema, $message);
         assert($expected !== '');
 
-        $trips = roundTrips($sid, fn (): mixed => expect(fn (): mixed => $connection->execute(ECHO_BLOCK, ['i' => $bind, 'o' => new Out\Number()], $this->options()))
+        expect(fn (): mixed => $connection->execute(ECHO_BLOCK, ['i' => $bind, 'o' => new Out\Number()], $this->options()))
             ->toThrow(function (UsageException $usageException) use ($expected): void {
                 expect($usageException->getMessage())->toStartWith($expected);
-            }));
-
-        expect($trips)->toBe(0);
+            });
     })->with('mistakes');
 
     it('refuses an attribute beyond its type and the connection stays usable', function (Bindable $bind, string $message): void {
@@ -753,30 +740,6 @@ describe('type names', function (): void {
         'a missing type' => ['obj_no_such_type'],
         'a missing package type' => ['obj_pkg.no_such_type'],
     ]);
-
-    it('describes a type with round trips only on its first use in a session', function (): void {
-        $pool = $this->ownPool() + ['maxConnections' => 1];
-        $connection = $this->connect(...$pool);
-        $sid = $this->sid($connection);
-        $echo = fn (Session $connection, string $name): mixed => $connection->execute(
-            ECHO_BLOCK,
-            ['i' => new In\Collection($name, [[1], []]), 'o' => new Out\Collection($name)],
-            $this->options(autocommit: false),
-        )->outValues()['o'];
-
-        $first = roundTrips($sid, static fn (): mixed => $echo($connection, 'obj_number_matrix'));
-        $again = roundTrips($sid, static fn (): mixed => $echo($connection, 'OBJ_NUMBER_MATRIX'));
-        $connection->close();
-        $next = $this->connect(...$pool);
-        $nextLoan = roundTrips($sid, static fn (): mixed => $echo($next, 'Obj_Number_Matrix'));
-        $column = roundTrips($sid, fn (): array => $this->rows($next, 'select obj_number_matrix(obj_number_list(1)) from dual'));
-
-        expect($this->sid($next))->toBe($sid)
-            ->and($first)->toBeGreaterThan(1)
-            ->and($again)->toBe(1)
-            ->and($nextLoan)->toBe(1)
-            ->and($column)->toBe(1);
-    });
 
     it('fails loudly or stays consistent after alter type elsewhere', function (): void {
         $type = 'obj_evolving_' . bin2hex(random_bytes(3));

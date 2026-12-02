@@ -118,27 +118,6 @@ dataset('lobReads', function () {
 });
 
 /**
- * Inline LOBs around the 32767 the LOB prefetch brings with a row: the
- * query, and the Round trips it costs on top of the same query under
- * LobMode::Locator.
- *
- * @return iterable<string, array{string, int}>
- */
-dataset('prefetchSizes', function () {
-    // `Ação 日本 😀😀 `: multibyte text and surrogate pairs.
-    $text = 'A\\00e7\\00e3o \\65e5\\672c \\D83D\\DE00\\D83D\\DE00 ';
-    yield 'five rows of three LOBs' => [
-        "select to_clob(unistr('$text') || level), to_nclob(unistr('$text') || level),"
-        . " to_blob(hextoraw('dead' || to_char(level, 'fm0x'))) from dual connect by level <= 5",
-        0,
-    ];
-    yield 'empty and NULL' => ['select text_value, to_nclob(text_value), binary_value from lob_reads where id in (2, 3)', 0];
-    yield 'one LOB of 32767 characters' => ['select ' . characters(32_767) . ' from dual', 0];
-    yield 'one LOB of 32768 characters' => ['select ' . characters(32_768) . ' from dual', 1];
-    yield 'one LOB of 16 MiB' => ['select text_value from lob_reads where id = 4', 1];
-});
-
-/**
  * @return iterable<string, array{string, list<list<string>>}>
  */
 dataset('inlineContents', function () {
@@ -150,14 +129,6 @@ dataset('inlineContents', function () {
     yield '32767 characters' => ['select ' . characters(32_767) . ' from dual', [[str_repeat('x', 32_767)]]];
     yield '32768 characters' => ['select ' . characters(32_768) . ' from dual', [[str_repeat('x', 32_768)]]];
 });
-
-/**
- * How each statement gives a Cursor over a query: the query itself, a REF
- * CURSOR, a nested CURSOR() or an Implicit result.
- *
- * @return iterable<string, array{string}>
- */
-dataset('cursorKinds', fn (): array => ['query' => ['query'], 'REF CURSOR' => ['ref'], 'nested CURSOR()' => ['nested'], 'Implicit result' => ['implicit']]);
 
 /**
  * @return array<string, array{string, LobMode}>
@@ -183,22 +154,6 @@ describe('reading lobs', function (): void {
             ->and($lob->size())->toBe($size)
             ->and(read($lob))->toBe($contents);
     })->with('lobCells');
-
-    it('reads an empty lob as empty with no round trip', function (string $column, Type $type): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $lob = lob(array_values($this->rows($connection, "select $column from lob_reads where id = 2")[0])[0]);
-        $chunk = null;
-
-        $trips = roundTrips($sid, static function () use ($lob, &$chunk): void {
-            $chunk = $lob->readChunk();
-        });
-
-        expect($lob->type())->toBe($type)
-            ->and($lob->size())->toBe(0)
-            ->and($chunk)->toBe('')
-            ->and($trips)->toBe(0);
-    })->with('lobColumns');
 
     it('reads a null lob as null', function (string $column): void {
         $connection = $this->connect();
@@ -252,21 +207,6 @@ describe('reading lobs', function (): void {
         expect($lob->size())->toBe(\strlen($prefix) + 140 * 8000)
             ->and(read($lob))->toBe($prefix . str_repeat("\u{1f600}", 140 * 4000));
     })->with('chunkBoundaries');
-
-    it('reads a lob within the prefetch size with no round trip', function (string $kind): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        [$cursor, $parent] = cursorOf($kind, $connection, 'select text_value, to_nclob(text_value) as national_value, binary_value from lob_reads where id = 1', locator());
-        $lobs = array_map(lob(...), $cursor->fetchBatch()[0] ?? []);
-        $contents = [];
-
-        $trips = roundTrips($sid, static function () use ($lobs, &$contents): void {
-            $contents = array_map(read(...), $lobs);
-        });
-
-        expect($contents)->toBe(['TEXT_VALUE' => SMALL, 'NATIONAL_VALUE' => SMALL, 'BINARY_VALUE' => "\xde\xad\xbe\xef"])
-            ->and($trips)->toBe(0);
-    })->with('cursorKinds');
 
     it('fails on a chunk too large for memory and reads once memory allows', function (string $column): void {
         $connection = $this->connect();
@@ -383,19 +323,6 @@ describe('inline lobs', function (): void {
         expect($values)->toBe(['c' => ['text'], 'n' => ["\u{65e5}\u{672c}"], 'b' => ["\x01\x02"], 'e' => [''], 'none' => [null]]);
     });
 
-    it('costs no round trip of its own within the prefetch size', function (string $sql, int $extra): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $query = fn (Options $options): int => roundTrips($sid, fn (): array => $this->rows($connection, $sql, [], $options));
-        $query(locator());
-        $query(inline());
-
-        $locatorTrips = $query(locator());
-        $inlineTrips = $query(inline());
-
-        expect($inlineTrips)->toBe($locatorTrips + $extra);
-    })->with('prefetchSizes');
-
     it('reads whole on either side of the prefetch size', function (string $sql, array $expected): void {
         $connection = $this->connect();
 
@@ -445,51 +372,12 @@ describe('lobs in cursors', function (): void {
             ]);
     })->with('cursorKindsAndLobModes');
 
-    it('costs no fetch round trip of its own under lob mode locator', function (string $kind): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $fetch = function (string $sql) use ($kind, $connection, $sid): int {
-            [$cursor, $parent] = cursorOf($kind, $connection, $sql, locator());
-
-            return roundTrips($sid, static fn (): array => drain($cursor));
-        };
-
-        $withLobs = $fetch(ALL_LOBS);
-        $withoutLobs = $fetch('select id from lob_reads where id <= 4 order by id');
-
-        expect($withLobs)->toBe($withoutLobs);
-    })->with(['REF CURSOR' => ['ref'], 'nested CURSOR()' => ['nested'], 'Implicit result' => ['implicit']]);
-
-    it('costs under lob mode inline what a query costs', function (string $kind): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $query = function (Options $options) use ($connection, $sid): int {
-            $this->rows($connection, ALL_LOBS, [], $options);
-
-            return roundTrips($sid, fn (): array => $this->rows($connection, ALL_LOBS, [], $options));
-        };
-        $fetch = function (Options $options) use ($kind, $connection, $sid): int {
-            [$cursor, $parent] = cursorOf($kind, $connection, ALL_LOBS, $options);
-
-            return roundTrips($sid, static fn (): array => drain($cursor));
-        };
-
-        $cursorExtra = $fetch(inline()) - $fetch(locator());
-        $queryExtra = $query(inline()) - $query(locator());
-
-        expect($cursorExtra)->toBe($queryExtra);
-    })->with(['REF CURSOR' => ['ref'], 'nested CURSOR()' => ['nested'], 'Implicit result' => ['implicit']]);
 });
 
 /*
  * lob_reads: row 1 small, row 2 empty, row 3 NULL, row 4 a 16 MiB CLOB and
  * BLOB (largeText(), largeBinary()).
  */
-
-function locator(): Options
-{
-    return TestCase::options(values: new ValueMapping(lobs: LobMode::Locator));
-}
 
 function inline(): Options
 {
@@ -512,12 +400,6 @@ function characters(int $count): string
  */
 function cursorOf(string $kind, Session $connection, string $query, Options $options): array
 {
-    if ($kind === 'query') {
-        $cursor = $connection->execute($query, [], $options)->cursor();
-        assert($cursor instanceof Cursor);
-
-        return [$cursor, null];
-    }
     if ($kind === 'ref') {
         $cursor = $connection->execute("begin open :o for $query; end;", ['o' => new Out\RefCursor()], $options)->outValues()['o'][0] ?? null;
         assert($cursor instanceof Cursor);

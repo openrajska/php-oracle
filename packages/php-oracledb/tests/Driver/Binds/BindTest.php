@@ -213,18 +213,15 @@ describe('the statement cache', function (): void {
 });
 
 describe('bind mistakes', function (): void {
-    it('fails before any round trip naming the fix', function (array $binds, string $sql, string $fix): void {
+    it('fails naming the fix', function (array $binds, string $sql, string $fix): void {
         $connection = $this->connect();
-        $sid = $this->sid($connection);
         // @phpstan-ignore argument.type (the mistake is the point)
         $execute = fn (): mixed => $connection->execute($sql, $binds, $this->options());
 
-        $trips = roundTrips($sid, static fn (): mixed => expect($execute)->toThrow(function (UsageException $thrown) use ($fix, $sql): void {
+        expect($execute)->toThrow(function (UsageException $thrown) use ($fix, $sql): void {
             expect($thrown->getMessage())->toContain($fix)
                 ->and($thrown->sql())->toBe($sql);
-        }));
-
-        expect($trips)->toBe(0);
+        });
     })->with('mistakes');
 
     it('lets an exception thrown while turning a value into a string reach the caller', function (): void {

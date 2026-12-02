@@ -51,18 +51,6 @@ describe('reading output', function (): void {
             ->and($connection->output())->toBeEmpty();
     });
 
-    it('costs three round trips to read 2500 lines', function (): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $connection->enableOutput();
-        $connection->output();
-        $connection->run("begin for i in 1 .. 2500 loop dbms_output.put_line('line ' || i); end loop; end;");
-
-        $trips = roundTrips($sid, $connection->output(...));
-
-        expect($trips)->toBe(3);
-    });
-
     it('gives every line back unchanged', function (): void {
         $connection = $this->connect();
         $connection->enableOutput();

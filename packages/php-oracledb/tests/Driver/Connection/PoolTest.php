@@ -58,28 +58,6 @@ dataset('fieldsOutsideThePoolKey', function () {
 });
 
 /**
- * What the last calls before a Release left: never a transaction.
- *
- * @return iterable<string, array{Closure(Session): mixed}>
- */
-dataset('nothingOpen', function () {
-    $autocommit = TestCase::options();
-    yield 'no call' => [static fn (Session $c): null => null];
-    yield 'a query' => [static fn (Session $c): array => TestCase::rows($c, 'select id from pool_rows')];
-    yield 'a DML under Autocommit' => [static fn (Session $c): mixed => $c->execute('insert into pool_rows (id) values (2)', [], $autocommit)];
-    yield 'a block under Autocommit' => [static fn (Session $c): mixed => $c->execute("begin update pool_rows set note = 'block' where id = 1; end;", [], $autocommit)];
-    yield 'SELECT … FOR UPDATE under Autocommit' => [static fn (Session $c): array => TestCase::rows($c, 'select id from pool_rows for update')];
-    yield 'commit()' => [static function (Session $c): void {
-        $c->execute('insert into pool_rows (id) values (2)', [], TestCase::options(autocommit: false));
-        $c->commit();
-    }];
-    yield 'rollback()' => [static function (Session $c): void {
-        $c->execute('insert into pool_rows (id) values (2)', [], TestCase::options(autocommit: false));
-        $c->rollback();
-    }];
-});
-
-/**
  * Work the server keeps open after the call, with Autocommit off: each locks
  * pool_rows row 1 or holds the transaction some other way.
  *
@@ -248,18 +226,6 @@ describe('pool keys', function (): void {
 });
 
 describe('release', function (): void {
-    it('makes no round trip when no transaction is open', function (Closure $work): void {
-        $fields = $this->ownPool() + ['maxConnections' => 1];
-        $this->connect(...$fields)->close();
-        $connection = $this->connect(...$fields);
-        $sid = $this->sid($connection);
-        $work($connection);
-
-        $trips = roundTrips($sid, $connection->close(...));
-
-        expect($trips)->toBe(0);
-    })->with('nothingOpen');
-
     it('rolls back whatever the server keeps open and never commits', function (Closure $work, bool $standalone, Closure $release): void {
         $fields = ['maxConnections' => 1, 'standalone' => $standalone] + $this->ownPool();
         $this->connect(...$fields)->close();

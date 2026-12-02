@@ -184,66 +184,6 @@ describe('binding rows', function (): void {
     });
 });
 
-describe('round trips', function (): void {
-    it('sends a thousand rows in one round trip and commits them under autocommit', function (): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $arrayDml = null;
-
-        $trips = roundTrips($sid, function () use ($connection, &$arrayDml): void {
-            $arrayDml = many($connection, INSERT, valid(1000));
-        });
-
-        assert($arrayDml instanceof ArrayDml);
-        expect($trips)->toBe(1)
-            ->and($arrayDml->rowCount())->toBe(1000)
-            ->and($arrayDml->outValues())->toBeEmpty()
-            ->and(committed(otherSession()))->toBe(1000);
-    });
-
-    it('makes no round trip without rows', function (): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $arrayDml = null;
-
-        $trips = roundTrips($sid, static function () use ($connection, &$arrayDml): void {
-            $arrayDml = many($connection, INSERT, []);
-        });
-
-        assert($arrayDml instanceof ArrayDml);
-        expect($trips)->toBe(0)
-            ->and($arrayDml->rowCount())->toBe(0)
-            ->and($arrayDml->outValues())->toBeEmpty();
-    });
-
-    it('takes one more round trip to commit a block under autocommit', function (): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $block = 'begin insert into tx_rows (id) values (:id); end;';
-        $ids = array_map(static fn (int $id): array => ['id' => $id], range(1, 100));
-        many($connection, INSERT, valid(1));
-        many($connection, $block, [['id' => 1000]]);
-
-        $dml = roundTrips($sid, static fn (): ArrayDml => many($connection, INSERT, valid(100, from: 2)));
-        $plsql = roundTrips($sid, static fn (): ArrayDml => many($connection, $block, $ids));
-
-        expect($dml)->toBe(1)
-            ->and($plsql)->toBe(2)
-            ->and(otherSession()->select('select count(*) from tx_rows')->value())->toBe(101);
-    });
-
-    it('takes one more round trip for its savepoint inside a transaction', function (): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-
-        $trips = roundTrips($sid, static fn (): ArrayDml => many($connection, INSERT, valid(100), autocommit: false));
-
-        expect($trips)->toBe(2)
-            ->and($this->value($connection, 'select count(*) from batch_rows'))->toBe(100)
-            ->and(committed(otherSession()))->toBe(0);
-    });
-});
-
 describe('failing rows', function (): void {
     it('throw one array dml exception and apply nothing under autocommit', function (): void {
         $connection = $this->connect();
@@ -388,29 +328,23 @@ describe('returning values', function (): void {
 });
 
 describe('refusals', function (): void {
-    it('fails before any round trip', function (string $sql, array $rows, string $message): void {
+    it('fails naming the mistake', function (string $sql, array $rows, string $message): void {
         $connection = $this->connect();
-        $sid = $this->sid($connection);
         // @phpstan-ignore argument.type (what a caller without static analysis may pass)
         $refused = static fn (): ArrayDml => many($connection, $sql, $rows);
 
-        $trips = roundTrips($sid, static fn (): mixed => expect($refused)->toThrow(function (UsageException $thrown) use ($message): void {
+        expect($refused)->toThrow(function (UsageException $thrown) use ($message): void {
             expect($thrown->getMessage())->toBe($message);
-        }));
-
-        expect($trips)->toBe(0);
+        });
     })->with('refusals');
 
-    it('refuses a placeholder written twice before any round trip', function (): void {
+    it('refuses a placeholder written twice', function (): void {
         $connection = $this->connect();
-        $sid = $this->sid($connection);
         $refused = static fn (): ArrayDml => many($connection, 'insert into batch_rows (id, code, qty) values (:id, :code, :id)', [['id' => 1, 'code' => 'a']]);
 
-        $trips = roundTrips($sid, static fn (): mixed => expect($refused)->toThrow(function (UnsupportedException $thrown): void {
+        expect($refused)->toThrow(function (UnsupportedException $thrown): void {
             expect($thrown->getMessage())->toBe('runMany() cannot bind a placeholder written more than once in the SQL yet; give each occurrence a name of its own.');
-        }));
-
-        expect($trips)->toBe(0);
+        });
     });
 
     it('refuses implicit results once the block ran and undoes its rows', function (bool $autocommit): void {

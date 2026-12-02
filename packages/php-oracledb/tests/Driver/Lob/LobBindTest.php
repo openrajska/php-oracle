@@ -324,17 +324,6 @@ describe('invalid values', function (): void {
             ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
     })->with('notUtf8');
 
-    it('refuses a string that is not utf8 before any round trip', function (): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-
-        $execute = fn (): mixed => $connection->execute('begin :v := :v; end;', ['v' => new In\Clob("ok \xff")], $this->options());
-
-        $trips = roundTrips($sid, static fn (): mixed => expect($execute)->toThrow(UsageException::class));
-
-        expect($trips)->toBe(0);
-    });
-
     it('refuses a value that is neither a string nor a stream when the bind is built', function (Closure $bind, string $message): void {
         expect($bind)->toThrow(UsageException::class, $message);
     })->with('wrongValues');

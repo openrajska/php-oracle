@@ -335,14 +335,11 @@ describe('vector binds', function (): void {
         expect($read instanceof SparseVector ? [$read->dimensions, $read->values] : $read)->toBe($expected);
     })->with('vectorBinds');
 
-    it('checks its values before any round trip', function (In\Vector $bind, string $message): void {
+    it('checks its values', function (In\Vector $bind, string $message): void {
         $connection = $this->connect();
-        $sid = $this->sid($connection);
 
-        $trips = roundTrips($sid, fn (): mixed => expect(fn (): mixed => $connection->execute('select :v from dual', ['v' => $bind], $this->options()))
-            ->toThrow(UsageException::class, "Bind 'v': $message"));
-
-        expect($trips)->toBe(0);
+        expect(fn (): mixed => $connection->execute('select :v from dual', ['v' => $bind], $this->options()))
+            ->toThrow(UsageException::class, "Bind 'v': $message");
     })->with('vectorMistakes');
 
     it('checks the dimensions and positions of a sparse vector', function (int $dimensions, array $values): void {

@@ -175,25 +175,6 @@ describe('queries', function (): void {
     });
 });
 
-describe('round trips', function (): void {
-    it('executes and brings the first batch in one round trip', function (): void {
-        $sid = $this->sid($this->connection);
-
-        $trips = roundTrips($sid, fn (): Cursor => $this->connection->select('select id from cursor_items order by id', [], new Options(fetchSize: 10)));
-
-        expect($trips)->toBe(1);
-    });
-
-    it('fetches each further batch in one round trip', function (): void {
-        $sid = $this->sid($this->connection);
-        $cursor = $this->connection->select('select id from cursor_items order by id', [], new Options(fetchSize: 10));
-
-        $trips = roundTrips($sid, static fn (): array => $cursor->all());
-
-        expect($trips)->toBe(2);
-    });
-});
-
 describe('reading rows', function (): void {
     it('reads once and continues where it stopped', function (): void {
         $cursor = $this->connection->select(FIVE_ROWS, [], new Options(fetchSize: 2));

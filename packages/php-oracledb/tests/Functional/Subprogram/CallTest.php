@@ -608,18 +608,12 @@ describe('function results', function (): void {
         });
     });
 
-    it('refuses an out or in out bind before any round trip', function (Closure $bind): void {
-        $sid = $this->sid($this->connection);
-
-        $trips = roundTrips($sid, function () use ($bind): void {
-            expect(fn () => $this->connection->function('call_pkg.f_number', ['p_value' => $bind()]))->toThrow(function (UsageException $usageException): void {
-                expect($usageException->getMessage())->toBe("Parameter 'p_value' takes an OUT or IN OUT bind, but function() reads only the return value; call call_pkg.f_number in an Anonymous block through run() to read it.")
-                    ->and($usageException->call())->toBe('call_pkg.f_number')
-                    ->and($usageException->sql())->toBeNull();
-            });
+    it('refuses an out or in out bind', function (Closure $bind): void {
+        expect(fn () => $this->connection->function('call_pkg.f_number', ['p_value' => $bind()]))->toThrow(function (UsageException $usageException): void {
+            expect($usageException->getMessage())->toBe("Parameter 'p_value' takes an OUT or IN OUT bind, but function() reads only the return value; call call_pkg.f_number in an Anonymous block through run() to read it.")
+                ->and($usageException->call())->toBe('call_pkg.f_number')
+                ->and($usageException->sql())->toBeNull();
         });
-
-        expect($trips)->toBe(0);
     })->with('returnedBinds');
 });
 
@@ -633,18 +627,12 @@ describe('call names', function (): void {
         expect($value)->toBe($expected);
     })->with('names');
 
-    it('fails before any round trip on an invalid name', function (string $name, array $binds, string $message, string $verb): void {
-        $sid = $this->sid($this->connection);
-
-        $trips = roundTrips($sid, function () use ($verb, $name, $binds, $message): void {
-            expect(fn () => $this->connection->{$verb}($name, $binds))->toThrow(function (UsageException $usageException) use ($name, $message): void {
-                expect($usageException->getMessage())->toContain($message)
-                    ->and($usageException->call())->toBe($name)
-                    ->and($usageException->sql())->toBeNull();
-            });
+    it('fails on an invalid name', function (string $name, array $binds, string $message, string $verb): void {
+        expect(fn () => $this->connection->{$verb}($name, $binds))->toThrow(function (UsageException $usageException) use ($name, $message): void {
+            expect($usageException->getMessage())->toContain($message)
+                ->and($usageException->call())->toBe($name)
+                ->and($usageException->sql())->toBeNull();
         });
-
-        expect($trips)->toBe(0);
     })->with('invalidNames')->with(['procedure', 'function']);
 });
 

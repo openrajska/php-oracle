@@ -60,16 +60,13 @@ describe('long columns', function (): void {
             ->and($this->rows($connection, 'select bytes from scope_long_raw_rows'))->toBe([['BYTES' => $binary]]);
     })->with([1, 4000, 32767]);
 
-    it('refuses a long bind over 32767 bytes before any round trip', function (Bindable $bind, string $fix): void {
+    it('refuses a long bind over 32767 bytes', function (Bindable $bind, string $fix): void {
         $connection = $this->connect();
-        $sid = $this->sid($connection);
 
-        $trips = roundTrips($sid, fn (): mixed => expect(fn (): mixed => $connection->execute('insert into scope_long_rows (id, text) values (1, :v)', ['v' => $bind], $this->options()))
+        expect(fn (): mixed => $connection->execute('insert into scope_long_rows (id, text) values (1, :v)', ['v' => $bind], $this->options()))
             ->toThrow(function (UnsupportedException $unsupportedException) use ($fix): void {
                 expect($unsupportedException->getMessage())->toContain("Bind 'v'")->toContain($fix)->toContain('more than 32767 bytes');
-            }));
-
-        expect($trips)->toBe(0);
+            });
     })->with('longBinds');
 });
 

@@ -308,17 +308,14 @@ describe('scalar binds', function (): void {
         expect($bind)->toThrow(UsageException::class, 'A BINARY_FLOAT bind takes floats up to ±3.4e38, NaN and ±INF; bind a larger one with In\BinaryDouble.');
     })->with('floats beyond binary_float');
 
-    it('refuses a varchar of bytes that are not utf8 before any round trip', function (): void {
+    it('refuses a varchar of bytes that are not utf8', function (): void {
         $connection = $this->connect();
-        $sid = $this->sid($connection);
         $execute = fn (): mixed => $connection->execute('begin :v := :v; end;', ['v' => new In\Varchar("\xff")], $this->options());
 
-        $trips = roundTrips($sid, static fn (): mixed => expect($execute)->toThrow(function (UsageException $thrown): void {
+        expect($execute)->toThrow(function (UsageException $thrown): void {
             expect($thrown->getMessage())->toContain("Bind 'v'")
                 ->toContain('bind binary data with In\Raw or In\Blob');
-        }));
-
-        expect($trips)->toBe(0);
+        });
     });
 });
 

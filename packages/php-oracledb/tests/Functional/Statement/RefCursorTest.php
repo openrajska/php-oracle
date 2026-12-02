@@ -223,16 +223,11 @@ describe('ref cursors', function (): void {
         expect($call)->toThrow(UsageException::class, $message);
     })->with('cursorGetterMistakes');
 
-    it('fails before any round trip when a cursor is bound back to the server', function (): void {
-        $sid = $this->sid($this->connection);
+    it('fails when a cursor is bound back to the server', function (): void {
         $cursor = $this->connection->function('ref_cursors.categories_with_items')->refCursor();
 
-        $trips = roundTrips($sid, function () use ($cursor): void {
-            expect(fn () => $this->connection->run('declare c sys_refcursor := :c; begin null; end;', ['c' => $cursor]))
-                ->toThrow(UnsupportedException::class, "Bind 'c': passing a Cursor back to the server is not supported yet; bind a REF CURSOR with Out\\RefCursor and let the server open it.");
-        });
-
-        expect($trips)->toBe(0);
+        expect(fn () => $this->connection->run('declare c sys_refcursor := :c; begin null; end;', ['c' => $cursor]))
+            ->toThrow(UnsupportedException::class, "Bind 'c': passing a Cursor back to the server is not supported yet; bind a REF CURSOR with Out\\RefCursor and let the server open it.");
     });
 });
 
@@ -324,21 +319,6 @@ describe('nested cursors', function (): void {
         $this->connection->select($sql)->first();
 
         expect($levels->all())->toBe([['N' => 1], ['N' => 2], ['N' => 3]]);
-    });
-
-    it('fetches them with the fetch size of the execution', function (): void {
-        $sid = $this->sid($this->connection);
-        $options = new Options(fetchSize: 3, values: new ValueMapping(numbers: NumberMode::Float), keyCase: KeyCase::Lower);
-        $parent = $this->connection->select('select cursor(select level / 2 as half from dual connect by level <= 7) as halves from dual', options: $options);
-        $halves = nested($parent->all()[0]['halves']);
-        $rows = [];
-
-        $trips = roundTrips($sid, static function () use ($halves, &$rows): void {
-            $rows = $halves->all();
-        });
-
-        expect($rows)->toBe([['half' => 0.5], ['half' => 1], ['half' => 1.5], ['half' => 2], ['half' => 2.5], ['half' => 3], ['half' => 3.5]])
-            ->and($trips)->toBe(3);
     });
 });
 

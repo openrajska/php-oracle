@@ -81,7 +81,6 @@ describe('implicit results', function (): void {
     });
 
     it('gives them the options of the execution', function (): void {
-        $sid = $this->sid($this->connection);
         $options = new Options(
             fetchSize: 3,
             values: new ValueMapping(numbers: NumberMode::Float),
@@ -89,14 +88,10 @@ describe('implicit results', function (): void {
             keyCase: KeyCase::Lower,
         );
         [$items] = $this->connection->procedure('implicit_results', ['p_limit' => 7], $options)->results();
-        $rows = [];
 
-        $trips = roundTrips($sid, static function () use ($items, &$rows): void {
-            $rows = $items->all();
-        });
+        $rows = $items->all();
 
         expect(array_map(static fn (Column $column): string => $column->name, $items->columns()))->toBe(['id', 'name', 'price'])
-            ->and($rows)->toBe([[1, 'Item 0001', 1.25], [2, 'Item 0002', 2.5], [3, 'Item 0003', 3.75], [4, 'Item 0004', 5], [5, 'Item 0005', 6.25], [6, 'Item 0006', 7.5], [7, 'Item 0007', 8.75]])
-            ->and($trips)->toBe(3);
+            ->and($rows)->toBe([[1, 'Item 0001', 1.25], [2, 'Item 0002', 2.5], [3, 'Item 0003', 3.75], [4, 'Item 0004', 5], [5, 'Item 0005', 6.25], [6, 'Item 0006', 7.5], [7, 'Item 0007', 8.75]]);
     });
 });

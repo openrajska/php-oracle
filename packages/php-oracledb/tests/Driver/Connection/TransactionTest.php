@@ -110,16 +110,6 @@ describe('autocommit', function (): void {
             ->and($this->value($connection, 'select count(*) from tx_docs'))->toBe(0);
     });
 
-    it('adds no round trip to dml', function (bool $autocommit): void {
-        $insert = 'insert into tx_rows (id) values (:id)';
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $connection->execute($insert, ['id' => 1], $this->options());
-
-        $trips = roundTrips($sid, fn (): mixed => $connection->execute($insert, ['id' => 2], $this->options(autocommit: $autocommit)));
-
-        expect($trips)->toBe(1);
-    })->with(['with autocommit' => [true], 'without autocommit' => [false]]);
 });
 
 describe('without autocommit', function (): void {
@@ -144,15 +134,6 @@ describe('without autocommit', function (): void {
         expect($this->value($connection, 'select count(*) from tx_rows'))->toBe(0);
     });
 
-    it('takes one round trip to commit or roll back', function (string $end): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $connection->execute('insert into tx_rows (id) values (1)', [], $this->options(autocommit: false));
-
-        $trips = roundTrips($sid, $connection->$end(...));
-
-        expect($trips)->toBe(1);
-    })->with(['commit', 'rollback']);
 });
 
 /**

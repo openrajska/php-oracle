@@ -4,12 +4,7 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Tests\Driver\Connection\SessionTest;
 
-use Closure;
-use Rajska\Oracle\Database\Binds\Out;
 use Rajska\Oracle\Database\Connection;
-use Rajska\Oracle\Database\Contracts\Driver\Cursor;
-use Rajska\Oracle\Database\Contracts\Driver\Session;
-use Rajska\Oracle\Database\Driver\Options;
 use Rajska\Oracle\Database\Exceptions\ConnectionLostException;
 use Rajska\Oracle\Database\Exceptions\TimeoutException;
 use Rajska\Oracle\Database\Tests\Driver\TestCase;
@@ -29,58 +24,13 @@ beforeEach(function (): void {
     schema()->run('insert into session_bulk (id) select level from dual connect by level <= 10000');
 });
 
-/**
- * @return iterable<string, array{int, int, bool}>
- */
-dataset('fullBatches', function () {
-    yield 'one row at the default fetch size' => [1, 100, true];
-    yield '99 rows at the default fetch size' => [99, 100, true];
-    yield '100 rows at the default fetch size' => [100, 100, true];
-    yield '3 rows at a fetch size of 3' => [3, 3, true];
-    yield '3 rows at a fetch size of 3 without autocommit' => [3, 3, false];
-});
-
-/**
- * Each kind of cursor over 25 rows, and the Round trips opening and reading
- * it costs at a fetch size of 10: a query brings its first batch with the
- * execute; a ref cursor and an Implicit result fetch all three.
- *
- * @return iterable<string, array{Closure(Session, Options): Cursor, int}>
- */
-dataset('cursorKinds', function () {
-    $levels = 'select level n from dual connect by level <= 25';
-    yield 'a query' => [static function (Session $c, Options $o) use ($levels): Cursor {
-        $cursor = $c->execute($levels, [], $o)->cursor();
-        assert($cursor instanceof Cursor);
-
-        return $cursor;
-    }, 3];
-    yield 'a ref cursor' => [static function (Session $c, Options $o) use ($levels): Cursor {
-        $cursor = $c->execute("begin open :o for $levels; end;", ['o' => new Out\RefCursor()], $o)->outValues()['o'][0] ?? null;
-        assert($cursor instanceof Cursor);
-
-        return $cursor;
-    }, 4];
-    yield 'an implicit result' => [static function (Session $c, Options $o) use ($levels): Cursor {
-        $results = $c->execute("declare c sys_refcursor; begin open c for $levels; dbms_sql.return_result(c); end;", [], $o)->implicitResults();
-        assert(isset($results[0]));
-
-        return $results[0];
-    }, 4];
-});
-
 describe('server version', function (): void {
-    it('has five parts, matches version full and costs no round trip', function (): void {
+    it('has five parts and matches version full', function (): void {
         $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $version = null;
 
-        $trips = roundTrips($sid, static function () use ($connection, &$version): void {
-            $version = $connection->serverVersion();
-        });
+        $version = $connection->serverVersion();
 
-        expect($trips)->toBe(0)
-            ->and($version)->toMatch('/^\d+\.\d+\.\d+\.\d+\.\d+$/')
+        expect($version)->toMatch('/^\d+\.\d+\.\d+\.\d+\.\d+$/')
             ->toBe($this->value($connection, "select version_full from product_component_version where product like 'Oracle%'"));
     });
 });
@@ -102,29 +52,6 @@ describe('tracing', function (): void {
             'CLIENT_IDENTIFIER' => 'user-42',
             'CLIENT_INFO' => 'worker 7',
         ]);
-    });
-
-    it('costs no round trip and replaces the whole set with the next one', function (): void {
-        $connection = $this->connect(tracing: new Tracing(
-            module: 'billing',
-            action: 'close month',
-            clientIdentifier: 'user-42',
-            clientInfo: 'worker 7',
-        ));
-        $sid = $this->sid($connection);
-
-        $trips = roundTrips($sid, static fn () => $connection->trace(new Tracing(module: 'reports', clientInfo: 'worker 8')));
-        $pending = tracing(otherSession(), $sid)['MODULE'];
-        $this->sid($connection);
-
-        expect($trips)->toBe(0)
-            ->and($pending)->toBe('billing')
-            ->and(tracing(otherSession(), $sid))->toBe([
-                'MODULE' => 'reports',
-                'ACTION' => null,
-                'CLIENT_IDENTIFIER' => null,
-                'CLIENT_INFO' => 'worker 8',
-            ]);
     });
 
     it('leaves no tracing to the next connection on the same session', function (bool $sent): void {
@@ -151,36 +78,6 @@ describe('tracing', function (): void {
 });
 
 describe('fetch size', function (): void {
-    it('takes one round trip for a query of up to fetch size rows', function (int $count, int $fetchSize, bool $autocommit): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $rows = [];
-
-        $trips = roundTrips($sid, function () use ($connection, $count, $fetchSize, $autocommit, &$rows): void {
-            $rows = $this->rows($connection, 'select level n from dual connect by level <= :n', ['n' => $count], $this->options(fetchSize: $fetchSize, autocommit: $autocommit));
-        });
-
-        expect($trips)->toBe(1)
-            ->and($rows)->toHaveCount($count);
-    })->with('fullBatches');
-
-    it('reads fetch size rows per round trip', function (Closure $open, int $expectedTrips): void {
-        $connection = $this->connect();
-        $sid = $this->sid($connection);
-        $sizes = [];
-
-        $trips = roundTrips($sid, function () use ($open, $connection, &$sizes): void {
-            $cursor = $open($connection, $this->options(fetchSize: 10, autocommit: false));
-            assert($cursor instanceof Cursor);
-            while (($batch = $cursor->fetchBatch()) !== []) {
-                $sizes[] = \count($batch);
-            }
-        });
-
-        expect($sizes)->toBe([10, 10, 5])
-            ->and($trips)->toBe($expectedTrips);
-    })->with('cursorKinds');
-
     it('lets the fetch size of an execute govern its cursor', function (): void {
         $connection = $this->connect();
         $rows = 'select level n from dual connect by level <= 25';

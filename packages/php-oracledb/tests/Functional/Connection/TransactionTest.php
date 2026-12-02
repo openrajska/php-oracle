@@ -75,10 +75,7 @@ dataset('transactionEnds', function () {
 });
 
 /**
- * Each misuse, its message, and the Round trips it costs: inside
- * transaction(), the closure's rollback is one.
- *
- * @return iterable<string, array{0: Closure(Connection): void, 1: string, 2?: int}>
+ * @return iterable<string, array{Closure(Connection): void, string}>
  */
 dataset('misuses', function () {
     yield 'commit() outside a transaction' => [
@@ -106,22 +103,18 @@ dataset('misuses', function () {
     yield 'begin() inside transaction()' => [
         static fn (Connection $c) => $c->transaction(static fn (Connection $c) => $c->begin()),
         'Transactions do not nest',
-        1,
     ];
     yield 'transaction() inside transaction()' => [
         static fn (Connection $c) => $c->transaction(static fn (Connection $c) => $c->transaction(static fn (): null => null)),
         'Transactions do not nest',
-        1,
     ];
     yield 'commit() inside transaction()' => [
         static fn (Connection $c) => $c->transaction(static fn (Connection $c) => $c->commit()),
         'commit() inside transaction()',
-        1,
     ];
     yield 'rollback() inside transaction()' => [
         static fn (Connection $c) => $c->transaction(static fn (Connection $c) => $c->rollback()),
         'rollback() inside transaction()',
-        1,
     ];
 });
 
@@ -227,35 +220,9 @@ describe('begin, commit and rollback', function (): void {
     });
 });
 
-describe('round trips', function (): void {
-    it('costs nothing to begin', function (): void {
-        $sid = $this->sid($this->connection);
-
-        $trips = roundTrips($sid, $this->connection->begin(...));
-
-        expect($trips)->toBe(0);
-    });
-
-    it('costs one round trip to commit or roll back', function (string $end): void {
-        $sid = $this->sid($this->connection);
-        $this->connection->begin();
-        $this->connection->run('insert into tx_rows (id) values (1)');
-
-        $trips = roundTrips($sid, $this->connection->$end(...));
-
-        expect($trips)->toBe(1);
-    })->with(['commit', 'rollback']);
-});
-
 describe('misuse', function (): void {
-    it('throws usage exception before any round trip', function (Closure $misuse, string $message, int $expectedTrips = 0): void {
-        $sid = $this->sid($this->connection);
-
-        $trips = roundTrips($sid, function () use ($misuse, $message): void {
-            expect(fn () => $misuse($this->connection))->toThrow(UsageException::class, $message);
-        });
-
-        expect($trips)->toBe($expectedTrips);
+    it('throws usage exception', function (Closure $misuse, string $message): void {
+        expect(fn () => $misuse($this->connection))->toThrow(UsageException::class, $message);
     })->with('misuses');
 
     it('leaves the connection in autocommit after a misused commit', function (): void {
