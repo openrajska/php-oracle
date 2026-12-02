@@ -897,35 +897,54 @@ fn put(e: ext_php_rs::error::Error) -> Error {
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::{Path, lookup_name};
 
-    fn name(name: &str) -> Result<String, String> {
+    fn lookup(name: &str) -> Result<String, String> {
         lookup_name(&Path::Root("Bind 'x'"), name).map_err(|e| e.message().to_string())
     }
 
-    #[test]
-    fn unquoted_parts_are_uppercased_and_quoted_parts_kept() {
-        assert_eq!(name("hr.address"), Ok("\"HR\".\"ADDRESS\"".to_string()));
-        assert_eq!(name("HR.ADDRESS"), Ok("\"HR\".\"ADDRESS\"".to_string()));
-        assert_eq!(name("\"Mixed\""), Ok("\"Mixed\"".to_string()));
-        assert_eq!(
-            name("hr.\"Pkg\".t_x$#1"),
-            Ok("\"HR\".\"Pkg\".\"T_X$#1\"".to_string())
-        );
-        assert_eq!(name("\"a.b\""), Ok("\"a.b\"".to_string()));
+    #[rstest]
+    #[case::an_unquoted_name("hr.address", "\"HR\".\"ADDRESS\"")]
+    #[case::an_uppercase_name("HR.ADDRESS", "\"HR\".\"ADDRESS\"")]
+    #[case::a_quoted_name("\"Mixed\"", "\"Mixed\"")]
+    #[case::quoted_and_unquoted_parts("hr.\"Pkg\".t_x$#1", "\"HR\".\"Pkg\".\"T_X$#1\"")]
+    #[case::a_quoted_name_with_a_dot("\"a.b\"", "\"a.b\"")]
+    #[case::a_name_of_128_bytes("a".repeat(128), format!("\"{}\"", "A".repeat(128)))]
+    fn resolves_a_type_name(#[case] name: String, #[case] resolved: String) {
+        let result = lookup(&name);
+
+        assert_eq!(result, Ok(resolved));
+    }
+
+    #[rstest]
+    #[case::an_empty_name("")]
+    #[case::a_leading_digit("1x")]
+    #[case::an_empty_part("a..b")]
+    #[case::a_trailing_dot("a.")]
+    #[case::a_leading_dot(".a")]
+    #[case::a_space("a b")]
+    #[case::an_empty_quoted_name("\"\"")]
+    #[case::an_unterminated_quote("\"open")]
+    #[case::a_hyphen("a-b")]
+    #[case::a_semicolon("a;drop")]
+    #[case::four_parts("a.b.c.d")]
+    #[case::a_database_link("x@link")]
+    #[case::a_name_of_129_bytes("a".repeat(129))]
+    fn refuses_an_invalid_type_name(#[case] name: String) {
+        let result = lookup(&name);
+
+        let error = result.unwrap_err();
+        assert!(error.starts_with("Bind 'x': the type name"), "{error}");
     }
 
     #[test]
-    fn invalid_names_fail_naming_the_rule() {
-        for invalid in [
-            "", "1x", "a..b", "a.", ".a", "a b", "\"\"", "\"open", "a-b", "a;drop", "a.b.c.d",
-            "x@link",
-        ] {
-            let error = name(invalid).expect_err(invalid);
-            assert!(error.starts_with("Bind 'x': the type name"), "{error}");
-        }
-        assert!(name(&"a".repeat(129)).is_err());
-        assert!(name(&"a".repeat(128)).is_ok());
-        assert!(name("x@link").unwrap_err().contains("Database links"));
+    fn refuses_a_database_link_naming_it() {
+        let name = "x@link";
+
+        let result = lookup(name);
+
+        assert!(result.unwrap_err().contains("Database links"));
     }
 }

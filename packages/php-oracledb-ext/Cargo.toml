@@ -22,6 +22,7 @@ oracledb = { git = "https://github.com/openrajska/rust-oracledb", rev = "b71aba1
 [dev-dependencies]
 # fork() and waitpid() for the Pool registry's tests.
 libc = "0.2"
+rstest = "0.29"
 
 [profile.release]
 strip = "debuginfo"

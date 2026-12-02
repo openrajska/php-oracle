@@ -156,7 +156,7 @@ creates the tables, types and PL/SQL it uses through `schema()->run()`
 
 ```bash
 # The Extension's suite
-(cd packages/php-oracledb-ext && ddev cargo test)
+(cd packages/php-oracledb-ext && ddev cargo nextest run --locked)
 
 # The Extension's PHPTs, with the Extension built (php-dev's run-tests.php
 # writes next to itself, so it runs from a copy)
