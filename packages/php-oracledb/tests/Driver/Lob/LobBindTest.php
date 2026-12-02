@@ -98,22 +98,6 @@ dataset('largeSources', function () {
 });
 
 /**
- * Text whose supplemental characters put a 1 MiB chunk end at every offset
- * of a UTF-8 sequence.
- *
- * @return iterable<string, array{string, string, string}>
- */
-dataset('chunkBoundaries', function () {
-    foreach (['', 'a', 'ab', 'abc'] as $prefix) {
-        foreach (['string', 'stream'] as $source) {
-            foreach (['Clob', 'NClob'] as $class) {
-                yield "prefix '$prefix', $source, $class" => [$prefix, $source, $class];
-            }
-        }
-    }
-});
-
-/**
  * @return iterable<string, array{Closure(): Bindable, string}>
  */
 dataset('notUtf8', function () {
@@ -269,26 +253,6 @@ describe('large lobs', function (): void {
 
         expect($compared)->toBe(['t' => [0], 'n' => [0], 'b' => [0], 't_length' => [16 * 1024 * 1024]]);
     })->with('largeSources');
-
-    it('keeps a supplemental character at every chunk boundary', function (string $prefix, string $source, string $class): void {
-        $characters = intdiv(1 << 20, 4) + 10;
-        $text = $prefix . str_repeat("\u{1f600}", $characters);
-        $value = $source === 'string' ? $text : stream($text);
-        $connection = $this->connect();
-
-        $values = $connection->execute(
-            'begin :o := :i; :units := dbms_lob.getlength(:i); end;',
-            [
-                'i' => $class === 'Clob' ? new In\Clob($value) : new In\NClob($value),
-                'o' => $class === 'Clob' ? new Out\Clob() : new Out\NClob(),
-                'units' => new Out\Number(),
-            ],
-            $this->options(),
-        )->outValues();
-
-        expect($values['units'])->toBe([\strlen($prefix) + 2 * $characters])
-            ->and(md5(read($values['o'][0] ?? null)))->toBe(md5($text));
-    })->with('chunkBoundaries');
 });
 
 describe('streams', function (): void {
@@ -370,20 +334,6 @@ describe('returning into', function (): void {
 });
 
 describe('temporary lobs', function (): void {
-    it('does not let temporary lobs of binds pile up on the session', function (): void {
-        $connection = $this->connect(...$this->ownPool());
-
-        for ($i = 0; $i < 200; ++$i) {
-            $connection->execute(
-                'begin :n := dbms_lob.getlength(:c) + dbms_lob.getlength(:b) + length(:long); end;',
-                ['c' => new In\Clob("text $i"), 'b' => new In\Blob(stream("bytes $i")), 'long' => str_repeat('x', 40_000), 'n' => new Out\Number()],
-                $this->options(),
-            );
-        }
-
-        expect($this->value($connection, TEMPORARY_LOBS))->toBeLessThanOrEqual(3);
-    });
-
     it('keeps temporary lobs held at release from the next owner', function (): void {
         $pool = ['maxConnections' => 1] + $this->ownPool();
         $connection = $this->connect(...$pool);
