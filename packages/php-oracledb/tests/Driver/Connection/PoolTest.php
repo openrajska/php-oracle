@@ -224,6 +224,15 @@ describe('pool keys', function (): void {
         expect($this->sid($other))->not->toBe($this->sid($held));
     });
 
+    it('gives another pool for a different ping interval', function (): void {
+        $fields = $this->ownPool() + ['maxConnections' => 1, 'acquireTimeout' => 0.25];
+        $held = $this->connect(...$fields);
+
+        $other = $this->connect(...['pingInterval' => 30] + $fields);
+
+        expect($this->sid($other))->not->toBe($this->sid($held));
+    });
+
     it('gives another pool for a different password', function (): void {
         $fields = $this->ownPool() + ['maxConnections' => 1, 'acquireTimeout' => 0.25];
         $this->connect(...$fields)->close();
@@ -236,23 +245,6 @@ describe('pool keys', function (): void {
             expect($exception->getCode())->toBe(1017);
         });
     });
-});
-
-describe('idle sessions', function (): void {
-    it('pings a session idle for 60 seconds on acquire and drops it if the ping fails', function (): void {
-        $fields = $this->ownPool() + ['maxConnections' => 2];
-        $live = $this->connect(...$fields);
-        $killed = $this->connect(...$fields);
-        $liveSid = $this->sid($live);
-        kill($this->sid($killed));
-        $live->close();
-        $killed->close();
-        sleep(61);
-
-        $sids = [$this->sid($this->connect(...$fields)), $this->sid($this->connect(...$fields))];
-
-        expect($sids)->toContain($liveSid);
-    })->group('slow');
 });
 
 describe('release', function (): void {

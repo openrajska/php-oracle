@@ -18,6 +18,9 @@ It is 0.x: the API may break between minor versions.
   - Linux musl x86_64 and arm64 (Alpine);
   - macOS arm64.
 - A build provenance attestation for every binary.
+- The `pingInterval` key of `Connection::connect()`'s `$pool`, in
+  milliseconds: a pooled Session idle for that long or more is pinged on
+  acquire and dropped if the ping fails.
 - The `oracledb.pool_idle_timeout` INI setting (600 s by default, `0` turns
   it off): a Pool with no Session on loan, and no `connect()` or Release for that
   long, is closed by a later `connect()`, which does not wait for its

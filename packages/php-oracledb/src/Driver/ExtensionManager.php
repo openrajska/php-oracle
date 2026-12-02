@@ -29,7 +29,7 @@ use WeakMap;
  *
  * @internal
  *
- * @phpstan-type PoolFields array{dsn: string, user: string, password: string, proxyUser: ?string, walletLocation: ?string, walletPassword: ?string, configDir: ?string, connectTimeout: int, drcpConnectionClass: ?string, maxConnections: int, acquireTimeout: int, statementCacheSize: int, standalone: bool}
+ * @phpstan-type PoolFields array{dsn: string, user: string, password: string, proxyUser: ?string, walletLocation: ?string, walletPassword: ?string, configDir: ?string, connectTimeout: int, drcpConnectionClass: ?string, maxConnections: int, acquireTimeout: int, pingInterval: int, statementCacheSize: int, standalone: bool}
  * @phpstan-type SessionFields array{tracing: array{module: ?string, action: ?string, clientIdentifier: ?string, clientInfo: ?string}, callTimeout: ?int}
  */
 final class ExtensionManager implements Manager
@@ -116,6 +116,7 @@ final class ExtensionManager implements Manager
             'drcpConnectionClass' => $config->drcpConnectionClass,
             'maxConnections' => $config->maxConnections,
             'acquireTimeout' => self::toMilliseconds($config->acquireTimeout),
+            'pingInterval' => self::toMilliseconds($config->pingInterval),
             'statementCacheSize' => $config->statementCacheSize,
             'standalone' => $config->standalone,
         ];

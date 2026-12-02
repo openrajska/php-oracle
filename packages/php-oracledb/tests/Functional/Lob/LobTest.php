@@ -204,7 +204,7 @@ describe('streaming', function (): void {
         expect($bytes)->toBe(100 * 1024 * 1024)
             ->and(hash_final($hash))->toBe(hash_final($expected))
             ->and($peak - $start)->toBeLessThan(32 * 1024 * 1024, 'Resident set growth while streaming 100 MiB');
-    })->group('slow');
+    });
 });
 
 describe('out binds', function (): void {

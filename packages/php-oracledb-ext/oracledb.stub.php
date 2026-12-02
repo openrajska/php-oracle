@@ -33,7 +33,7 @@ final class Connection
      * `acquireTimeout`, then throws with `kind: pool_exhausted`. With
      * `standalone: true`, a new Session logs on and off with the Connection.
      *
-     * @param array{dsn: string, user: string, password: string, proxyUser: ?string, walletLocation: ?string, walletPassword: ?string, configDir: ?string, connectTimeout: int, drcpConnectionClass: ?string, maxConnections: int, acquireTimeout: int, statementCacheSize: int, standalone: bool} $pool
+     * @param array{dsn: string, user: string, password: string, proxyUser: ?string, walletLocation: ?string, walletPassword: ?string, configDir: ?string, connectTimeout: int, drcpConnectionClass: ?string, maxConnections: int, acquireTimeout: int, pingInterval: int, statementCacheSize: int, standalone: bool} $pool
      * @param array{tracing: array{module: ?string, action: ?string, clientIdentifier: ?string, clientInfo: ?string}, callTimeout: ?int} $session
      *
      * @throws Exception

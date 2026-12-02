@@ -121,6 +121,7 @@ does not release it between uses (see [Known limitations](known-limitations.md))
 |---|---|---|
 | `connectTimeout` | 20 | Opening the network connection to the listener |
 | `acquireTimeout` | 5 | Waiting for a free Session when the Pool is at `maxConnections` ([details](sessions.md)) |
+| `pingInterval` | 60 | How long a pooled Session may sit idle before `connect()` pings it ([details](sessions.md)) |
 | `callTimeout` | `null` | Each wait for the server, see below |
 
 The **Call timeout** bounds each wait for the server on the network, so one
@@ -191,7 +192,7 @@ $hasVectors = version_compare($version, '23.4', '>=');
 These fields identify the Pool a `connect()` uses: `dsn`, `user`,
 `password`, `proxyUser`, `walletLocation`, `walletPassword`, `configDir`,
 `connectTimeout`, `drcpConnectionClass`, `maxConnections`, `acquireTimeout`,
-`statementCacheSize` and `standalone`, plus PHP's default time zone
+`pingInterval`, `statementCacheSize` and `standalone`, plus PHP's default time zone
 (`date_default_timezone_get()` when `connect()` runs), which every Session
 of the Pool uses as its Session time zone. Configs that differ only in
 `tracing`, `callTimeout`, `fetchSize`, `values`, `rowShape` or `keyCase`

@@ -20,8 +20,8 @@
 //!   leaked.
 //! - The crate's `acquire()` waits forever at the ceiling (C13), so a timed
 //!   counting gate with `maxConnections` permits sits in front of it.
-//! - `min` and `increment` are 1 (C12); a Session idle for 60 s or more is
-//!   pinged on acquire and dropped if the ping fails.
+//! - `min` and `increment` are 1 (C12); a Session idle for `pingInterval`
+//!   or more is pinged on acquire and dropped if the ping fails.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,9 +30,6 @@ use std::time::{Duration, Instant};
 
 use crate::connect;
 use crate::error::{Error, Kind};
-
-/// The minimum idle time after which an acquired Session is pinged first.
-const PING_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Run on every new Session, before its first use: ORA-00001 would
 /// otherwise carry an ORA-03301 line with the row's values (spec #32,
@@ -56,6 +53,7 @@ pub struct PoolKey<S = String> {
     pub drcp_connection_class: Option<S>,
     pub max_connections: i64,
     pub acquire_timeout: i64,
+    pub ping_interval: i64,
     pub statement_cache_size: i64,
     pub standalone: bool,
     /// PHP's default time zone when the Pool was created
@@ -81,6 +79,7 @@ impl PoolKey<&str> {
             drcp_connection_class: owned(self.drcp_connection_class),
             max_connections: self.max_connections,
             acquire_timeout: self.acquire_timeout,
+            ping_interval: self.ping_interval,
             statement_cache_size: self.statement_cache_size,
             standalone: self.standalone,
             time_zone: self.time_zone.to_string(),
@@ -100,6 +99,7 @@ impl PoolKey<&str> {
             && same(self.drcp_connection_class, &key.drcp_connection_class)
             && self.max_connections == key.max_connections
             && self.acquire_timeout == key.acquire_timeout
+            && self.ping_interval == key.ping_interval
             && self.statement_cache_size == key.statement_cache_size
             && self.standalone == key.standalone
             && self.time_zone == key.time_zone
@@ -121,6 +121,7 @@ impl PoolKey {
             drcp_connection_class: self.drcp_connection_class.as_deref(),
             max_connections: self.max_connections,
             acquire_timeout: self.acquire_timeout,
+            ping_interval: self.ping_interval,
             statement_cache_size: self.statement_cache_size,
             standalone: self.standalone,
             time_zone: &self.time_zone,
@@ -143,6 +144,12 @@ impl PoolKey {
                     "'acquireTimeout' must not be negative.",
                 )
             })
+    }
+
+    fn ping_interval(&self) -> Result<Duration, Error> {
+        u64::try_from(self.ping_interval)
+            .map(Duration::from_millis)
+            .map_err(|_| Error::new(Kind::Configuration, "'pingInterval' must not be negative."))
     }
 
     fn statement_cache_size(&self) -> Result<usize, Error> {
@@ -205,7 +212,7 @@ impl PoolKey {
             .set_min_connections(1)
             .set_connection_increment(1)
             .set_max_connections(self.max_connections()?)
-            .set_ping_interval(Some(PING_INTERVAL))
+            .set_ping_interval(Some(self.ping_interval()?))
             .set_time_zone(&self.time_zone)
             .set_cclass(self.connection_class())
             .set_transport_connect_timeout(self.connect_timeout()?)
@@ -823,6 +830,7 @@ mod tests {
             drcp_connection_class: None,
             max_connections: 4,
             acquire_timeout: 5_000,
+            ping_interval: 60_000,
             statement_cache_size: 20,
             standalone: false,
             time_zone: "UTC".to_string(),

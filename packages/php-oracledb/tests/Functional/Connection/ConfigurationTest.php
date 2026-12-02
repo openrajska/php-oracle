@@ -43,6 +43,30 @@ dataset('invalidConfigs', function () {
     yield 'statementCacheSize -1' => ['statementCacheSize', -1];
 });
 
+describe('the ping interval', function (): void {
+    it('should be able to leave the ping interval at 60 seconds', function (): void {
+        $config = new ConnectionConfig('localhost/FREEPDB1', 'u', 'p');
+
+        expect($config->pingInterval)->toBe(60);
+    });
+
+    it('should be able to set the ping interval in seconds', function (): void {
+        $config = new ConnectionConfig('localhost/FREEPDB1', 'u', 'p', pingInterval: 0.5);
+
+        expect($config->pingInterval)->toBe(0.5);
+    });
+
+    it('should not be able to set a ping interval that is not a positive number of seconds', function (float | int $seconds, string $message): void {
+        expect(fn (): ConnectionConfig => new ConnectionConfig('localhost/FREEPDB1', 'u', 'p', pingInterval: $seconds))
+            ->toThrow(ConfigurationException::class, $message);
+    })->with([
+        'zero' => [0, 'ConnectionConfig: pingInterval must be a positive number of seconds, got 0.'],
+        'a negative' => [-1, 'ConnectionConfig: pingInterval must be a positive number of seconds, got -1.'],
+        'not a number' => [NAN, 'ConnectionConfig: pingInterval must be a positive number of seconds, got NAN.'],
+        'infinity' => [INF, 'ConnectionConfig: pingInterval must be a positive number of seconds, got INF.'],
+    ]);
+});
+
 describe('validation', function (): void {
     it('rejects an invalid execute option with usage exception', function (string $field, float | int $value): void {
         // @phpstan-ignore argument.type (the named field goes through as given)
