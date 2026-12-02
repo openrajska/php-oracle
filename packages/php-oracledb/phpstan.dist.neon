@@ -10,5 +10,8 @@ parameters:
         # test() is the running TestCase, which PHPStan cannot know outside a test file.
         - identifiers: [method.notFound, return.type]
           path: tests/Pest.php
+        # Pest registers the custom expectations of tests/Pest.php at run time.
+        - message: '#^Call to an undefined method Pest\\Expectation<.+>::(toHaveOutValues|toHaveRowCount)\(\)\.$#'
+          path: tests
     scanFiles:
         - stubs/oracledb.stub.php

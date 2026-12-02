@@ -50,44 +50,53 @@ beforeEach(function (): void {
             dbms_sql.return_result(l_categories);
         end;
         SQL);
-
-    $this->connection = $this->connect();
 });
 
 describe('implicit results', function (): void {
-    it('gives them in order next to the out values of the block', function (): void {
-        $execution = $this->connection->run(
-            'begin implicit_results(:n); select count(*) into :total from implicit_items; end;',
-            ['n' => 2, 'total' => new Out\Number()],
-        );
+    it('should be able to read the implicit results of a block in order', function (): void {
+        $execution = connect()->run('begin implicit_results(:n); end;', ['n' => 2]);
 
         [$items, $categories] = $execution->results();
 
         expect($execution->results())->toHaveCount(2)
-            ->and($execution->out('total')->int())->toBe(10)
             ->and(array_column($items->all(), 'NAME'))->toBe(['Item 0001', 'Item 0002'])
             ->and(array_column($categories->all(), 'NAME'))->toBe(['Plain', 'Ação', 'Café', 'Straße', '日本']);
     });
 
-    it('reads them in any order', function (): void {
-        $execution = $this->connection->procedure('implicit_results', ['p_limit' => 2], new Options(fetchSize: 2));
-        [$items, $categories] = $execution->results();
+    it('should be able to read the out values of a block next to its implicit results', function (): void {
+        $execution = connect()->run(
+            'begin implicit_results(:n); select count(*) into :total from implicit_items; end;',
+            ['n' => 2, 'total' => new Out\Number()],
+        );
 
-        $firstCategories = \array_slice($categories->all(), 0, 2);
+        expect($execution)->toHaveOutValues(['total' => 10]);
+    });
 
-        expect($execution->results())->toBe([$items, $categories])
-            ->and($firstCategories)->toBe([['ID' => 1, 'NAME' => 'Plain'], ['ID' => 2, 'NAME' => 'Ação']])
+    it('gives the same implicit results every time they are read', function (): void {
+        $execution = connect()->procedure('implicit_results', ['p_limit' => 2]);
+
+        $results = $execution->results();
+
+        expect($execution->results())->toBe($results);
+    });
+
+    it('should be able to read the implicit results in any order', function (): void {
+        [$items, $categories] = connect()->procedure('implicit_results', ['p_limit' => 2], new Options(fetchSize: 2))->results();
+
+        $categoryRows = $categories->all();
+
+        expect($categoryRows)->toBe([['ID' => 1, 'NAME' => 'Plain'], ['ID' => 2, 'NAME' => 'Ação'], ['ID' => 3, 'NAME' => 'Café'], ['ID' => 4, 'NAME' => 'Straße'], ['ID' => 5, 'NAME' => '日本']])
             ->and($items->all())->toBe([['ID' => 1, 'NAME' => 'Item 0001', 'PRICE' => '1.25'], ['ID' => 2, 'NAME' => 'Item 0002', 'PRICE' => '2.5']]);
     });
 
-    it('gives them the options of the execution', function (): void {
+    it('should be able to give the implicit results the options of the execution', function (): void {
         $options = new Options(
             fetchSize: 3,
             values: new ValueMapping(numbers: NumberMode::Float),
             rowShape: RowShape::List,
             keyCase: KeyCase::Lower,
         );
-        [$items] = $this->connection->procedure('implicit_results', ['p_limit' => 7], $options)->results();
+        [$items] = connect()->procedure('implicit_results', ['p_limit' => 7], $options)->results();
 
         $rows = $items->all();
 
