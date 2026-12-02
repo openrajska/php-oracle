@@ -777,6 +777,10 @@ fn oracle_timestamp(
     })
 }
 
+/// The days or years an INTERVAL holds: Oracle's leading precision is 9
+/// digits at most.
+const LEADING: std::ops::RangeInclusive<i32> = -999_999_999..=999_999_999;
+
 /// An `IntervalDs` bind's value: NULL, or a `DateInterval` (see
 /// [`interval_ds_of`]).
 pub fn interval_ds_bind(name: &str, value: &Zval) -> Result<Box<dyn ToDbValue>, Error> {
@@ -806,11 +810,14 @@ pub fn interval_ds_of(what: &str, value: &Zval) -> Result<Option<OracleIntervalD
     let total = seconds * 1_000_000 + i128::from(interval.microseconds);
     let total = if interval.invert { -total } else { total };
     let day = 86_400 * 1_000_000_i128;
-    let days = i32::try_from(total / day).map_err(|_| {
-        Error::usage(format!(
-            "{what}: the interval has too many days for an INTERVAL DAY TO SECOND."
-        ))
-    })?;
+    let days = i32::try_from(total / day)
+        .ok()
+        .filter(|days| LEADING.contains(days))
+        .ok_or_else(|| {
+            Error::usage(format!(
+                "{what}: the interval has too many days for an INTERVAL DAY TO SECOND."
+            ))
+        })?;
     let rest = total % day;
     #[allow(clippy::cast_possible_truncation)] // each below its unit's limit
     let value = OracleIntervalDS::new(
@@ -850,11 +857,14 @@ pub fn interval_ym_of(what: &str, value: &Zval) -> Result<Option<OracleIntervalY
     }
     let months = i128::from(interval.years) * 12 + i128::from(interval.months);
     let months = if interval.invert { -months } else { months };
-    let years = i32::try_from(months / 12).map_err(|_| {
-        Error::usage(format!(
-            "{what}: the interval has too many years for an INTERVAL YEAR TO MONTH."
-        ))
-    })?;
+    let years = i32::try_from(months / 12)
+        .ok()
+        .filter(|years| LEADING.contains(years))
+        .ok_or_else(|| {
+            Error::usage(format!(
+                "{what}: the interval has too many years for an INTERVAL YEAR TO MONTH."
+            ))
+        })?;
     #[allow(clippy::cast_possible_truncation)] // below 12
     let value = OracleIntervalYM::new(years, (months % 12) as i8);
     Ok(Some(value))

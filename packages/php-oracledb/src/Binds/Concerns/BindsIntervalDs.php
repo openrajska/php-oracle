@@ -15,7 +15,7 @@ use SensitiveParameter;
  */
 trait BindsIntervalDs
 {
-    private const int MOST_DAYS = 2 ** 31 - 1;
+    private const int MOST_DAYS = 999_999_999;
 
     public readonly DateInterval | null $value;
 
@@ -28,7 +28,7 @@ trait BindsIntervalDs
             throw new UsageException('An INTERVAL DAY TO SECOND bind takes days and smaller units, but the DateInterval has years or months; bind those with In\\IntervalYm.');
         }
         if ($value instanceof DateInterval && self::days($value) > self::MOST_DAYS) {
-            throw new UsageException('An INTERVAL DAY TO SECOND bind takes at most 2147483647 days, but the DateInterval adds up to more.');
+            throw new UsageException('An INTERVAL DAY TO SECOND bind takes at most 999999999 days, but the DateInterval adds up to more.');
         }
         $this->value = $value instanceof DateInterval ? clone $value : null;
     }

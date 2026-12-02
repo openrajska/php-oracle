@@ -271,10 +271,14 @@ dataset('attributes beyond their type', function () {
     $hours = new DateInterval('PT0S');
     $hours->h = intdiv(\PHP_INT_MAX, 1000);
 
+    $billion = new DateInterval('PT0S');
+    $billion->d = 1_000_000_000;
+
     $years = new DateInterval('PT0S');
     $years->y = intdiv(\PHP_INT_MAX, 6);
     yield 'a float beyond BINARY_FLOAT' => [fn (): Bindable => new In\Struct('obj_all_scalars', ['C_FLOAT' => 1e300] + allScalars()), "Bind 'i', attribute C_FLOAT: this float is outside BINARY_FLOAT's range (beyond ±3.4e38)."];
     yield 'an INTERVAL DAY TO SECOND too large' => [fn (): Bindable => new In\Struct('obj_all_scalars', ['C_IDS' => $hours] + allScalars()), "Bind 'i', attribute C_IDS: the interval has too many days for an INTERVAL DAY TO SECOND."];
+    yield 'an INTERVAL DAY TO SECOND of a billion days' => [fn (): Bindable => new In\Struct('obj_all_scalars', ['C_IDS' => $billion] + allScalars()), "Bind 'i', attribute C_IDS: the interval has too many days for an INTERVAL DAY TO SECOND."];
     yield 'an INTERVAL YEAR TO MONTH too large' => [fn (): Bindable => new In\Struct('obj_all_scalars', ['C_IYM' => $years] + allScalars()), "Bind 'i', attribute C_IYM: the interval has too many years for an INTERVAL YEAR TO MONTH."];
 });
 

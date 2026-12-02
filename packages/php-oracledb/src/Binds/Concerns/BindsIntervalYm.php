@@ -15,7 +15,7 @@ use SensitiveParameter;
  */
 trait BindsIntervalYm
 {
-    private const int MOST_YEARS = 2 ** 31 - 1;
+    private const int MOST_YEARS = 999_999_999;
 
     public readonly DateInterval | null $value;
 
@@ -28,7 +28,7 @@ trait BindsIntervalYm
             throw new UsageException('An INTERVAL YEAR TO MONTH bind takes years and months only, but the DateInterval has days or smaller units; bind those with In\\IntervalDs.');
         }
         if ($value instanceof DateInterval && floor(abs($value->y * 12 + $value->m) / 12) > self::MOST_YEARS) {
-            throw new UsageException('An INTERVAL YEAR TO MONTH bind takes at most 2147483647 years, but the DateInterval adds up to more.');
+            throw new UsageException('An INTERVAL YEAR TO MONTH bind takes at most 999999999 years, but the DateInterval adds up to more.');
         }
         $this->value = $value instanceof DateInterval ? clone $value : null;
     }

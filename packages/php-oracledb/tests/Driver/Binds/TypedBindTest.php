@@ -134,12 +134,14 @@ dataset('floats beyond binary_float', function () {
  * @return iterable<string, array{Closure(): Bindable, non-empty-string}>
  */
 dataset('intervals too large', function () {
-    $days = 'An INTERVAL DAY TO SECOND bind takes at most 2147483647 days, but the DateInterval adds up to more.';
-    $years = 'An INTERVAL YEAR TO MONTH bind takes at most 2147483647 years, but the DateInterval adds up to more.';
+    $days = 'An INTERVAL DAY TO SECOND bind takes at most 999999999 days, but the DateInterval adds up to more.';
+    $years = 'An INTERVAL YEAR TO MONTH bind takes at most 999999999 years, but the DateInterval adds up to more.';
+    yield 'IntervalDs of a billion days' => [static fn (): In\IntervalDs => new In\IntervalDs(interval('d', 1_000_000_000)), $days];
     yield 'IntervalDs of days' => [static fn (): In\IntervalDs => new In\IntervalDs(interval('d', \PHP_INT_MAX)), $days];
     yield 'IntervalDs of hours' => [static fn (): In\IntervalDs => new In\IntervalDs(interval('h', intdiv(\PHP_INT_MAX, 1000))), $days];
     yield 'IntervalDs of minutes' => [static fn (): InOut\IntervalDs => new InOut\IntervalDs(interval('i', \PHP_INT_MAX)), $days];
     yield 'IntervalDs of seconds' => [static fn (): In\IntervalDs => new In\IntervalDs(interval('s', \PHP_INT_MAX)), $days];
+    yield 'IntervalYm of a billion years' => [static fn (): InOut\IntervalYm => new InOut\IntervalYm(interval('y', 1_000_000_000)), $years];
     yield 'IntervalYm of years' => [static fn (): In\IntervalYm => new In\IntervalYm(interval('y', intdiv(\PHP_INT_MAX, 6))), $years];
     yield 'IntervalYm of years in out' => [static fn (): InOut\IntervalYm => new InOut\IntervalYm(interval('y', \PHP_INT_MAX)), $years];
 });
@@ -210,6 +212,17 @@ describe('temporal binds', function (): void {
     it('refuses an interval too large for its type when the bind is built', function (Closure $bind, string $message): void {
         expect($bind)->toThrow(UsageException::class, $message);
     })->with('intervals too large');
+
+    it('binds the largest interval of each type', function (Bindable $bind, string $expected): void {
+        $connection = $this->connect();
+
+        $text = $this->value($connection, 'select to_char(:v) from dual', ['v' => $bind]);
+
+        expect($text)->toBe($expected);
+    })->with([
+        'IntervalDs' => [fn (): Bindable => new In\IntervalDs(interval('d', 999_999_999)), '+999999999 00:00:00.000000000'],
+        'IntervalYm' => [fn (): Bindable => new In\IntervalYm(interval('y', -999_999_999)), '-999999999-00'],
+    ]);
 });
 
 describe('scalar binds', function (): void {
