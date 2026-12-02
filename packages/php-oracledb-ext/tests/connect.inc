@@ -42,3 +42,33 @@ function options(): array
         'keyCase' => 'native',
     ];
 }
+
+function sid(Connection $connection): int
+{
+    $sql = "select sys_context('userenv', 'sid') as sid from dual";
+
+    return (int) $connection->query($sql, [], options())['cursor']->fetchBatch()[0]['SID'];
+}
+
+/**
+ * How many round trips the Session `$sid` makes while `$action` runs, read
+ * from another Session so the reading costs it none.
+ */
+function roundTrips(int $sid, callable $action): int
+{
+    static $observer = null;
+    $observer ??= connection(['standalone' => true]);
+    $sql = <<<'SQL'
+        select s.value
+          from v$sesstat s
+          join v$statname n on n.statistic# = s.statistic#
+         where n.name = 'SQL*Net roundtrips to/from client'
+           and s.sid = :sid
+        SQL;
+    $read = fn (): int => (int) $observer->query($sql, ['sid' => $sid], options())['cursor']->fetchBatch()[0]['VALUE'];
+
+    $before = $read();
+    $action();
+
+    return $read() - $before;
+}
