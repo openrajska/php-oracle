@@ -5,7 +5,7 @@ use Rajska\Oracle\Database\Extension\Connection;
 function connection(array $pool = []): Connection
 {
     return Connection::connect(
-        $pool + [
+        [
             'dsn' => getenv('ORACLE_CONNECT_STRING') ?: 'localhost:1521/FREEPDB1',
             'user' => getenv('ORACLE_USER') ?: 'system',
             'password' => getenv('ORACLE_PASSWORD') ?: 'oracle',
@@ -20,6 +20,7 @@ function connection(array $pool = []): Connection
             'pingInterval' => 60000,
             'statementCacheSize' => 20,
             'standalone' => false,
+            ...$pool,
         ],
         [
             'tracing' => ['module' => null, 'action' => null, 'clientIdentifier' => null, 'clientInfo' => null],

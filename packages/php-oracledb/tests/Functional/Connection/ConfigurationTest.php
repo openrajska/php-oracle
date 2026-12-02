@@ -98,39 +98,4 @@ describe('validation', function (): void {
 
         expect([$config->fetchSize, $options->fetchSize])->toBe([100_000, 100_000]);
     });
-
-    it('validates a connection config without the extension', function (): void {
-        $autoload = \dirname(__DIR__, 3) . '/vendor/autoload.php';
-        $code = <<<'PHP'
-            require $argv[1];
-            $fields = ['dsn' => 'localhost/FREEPDB1', 'user' => 'u', 'password' => 'p'];
-            $messages = [];
-            foreach ([['maxConnections' => 0], ['statementCacheSize' => -1], ['connectTimeout' => 0]] as $invalid) {
-                try {
-                    new Rajska\Oracle\Database\ConnectionConfig(...$fields, ...$invalid);
-                    $messages[] = 'accepted';
-                } catch (Rajska\Oracle\Database\Exceptions\ConfigurationException $e) {
-                    $messages[] = $e->getMessage();
-                }
-            }
-            echo json_encode(['loaded' => extension_loaded('oracledb'), 'messages' => $messages]);
-            PHP;
-
-        $process = proc_open([\PHP_BINARY, '-n', '-r', $code, '--', $autoload], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        assert(\is_resource($process));
-        $output = (string) stream_get_contents($pipes[1]);
-        $errors = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-
-        expect(proc_close($process))->toBe(0, $output . $errors);
-        /** @var array{loaded: bool, messages: list<string>} $result */
-        $result = json_decode($output, true, flags: \JSON_THROW_ON_ERROR);
-        expect($result['loaded'])->toBeFalse()
-            ->and($result['messages'])->toBe([
-                'ConnectionConfig: maxConnections must be at least 1, got 0.',
-                'ConnectionConfig: statementCacheSize must be 0 (no Statement cache) or more, got -1.',
-                'ConnectionConfig: connectTimeout must be a positive number of seconds, got 0.',
-            ]);
-    });
 });

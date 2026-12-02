@@ -116,6 +116,12 @@ jobs:
           workspaces: ${{ matrix.ref != '' && 'minimum/' || '' }}packages/php-oracledb-ext
           key: ${{ matrix.ts }}${{ matrix.ref != '' && '-minimum' || '' }}
 
+      - name: Install cargo-nextest
+        if: matrix.ref == ''
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.152
+
       - name: Build the Extension
         working-directory: ${{ env.EXTENSION_DIR }}
         run: |
@@ -167,7 +173,7 @@ jobs:
         run: |
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
+          cargo nextest run --locked
 
       - name: Check out run-tests.php
         if: matrix.ref == ''
