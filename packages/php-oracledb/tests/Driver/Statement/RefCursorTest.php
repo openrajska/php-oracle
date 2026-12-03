@@ -148,7 +148,7 @@ dataset('cursorKinds', function () {
 
 describe('ref cursors', function (): void {
     it('arrives as a driver cursor from an out bind', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execution = $connection->execute(
             'begin open :o for select id, name, price from ref_items where id <= :n order by id; end;',
@@ -164,7 +164,7 @@ describe('ref cursors', function (): void {
     });
 
     it('arrives as a driver cursor with its columns from a function return', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execution = $connection->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\RefCursor()], $this->options());
 
@@ -176,7 +176,7 @@ describe('ref cursors', function (): void {
     it('reads in full with a date column', function (string $sql, array $binds, string $name, TemporalMode $temporals, array $expected): void {
         /** @var array<string, mixed> $binds */
         $dates = inTimeZone('UTC', function () use ($sql, $binds, $name, $temporals): array {
-            $execution = $this->connect()->execute($sql, $binds, $this->options(values: new ValueMapping(temporals: $temporals)));
+            $execution = $this->session()->execute($sql, $binds, $this->options(values: new ValueMapping(temporals: $temporals)));
 
             return array_map(temporalText(...), array_column(drain(cursor($execution, $name)), 'CREATED_AT'));
         });
@@ -185,7 +185,7 @@ describe('ref cursors', function (): void {
     })->with('dateCursors');
 
     it('fails on its first read when unopened and the connection goes on', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $execution = $connection->execute('declare c sys_refcursor; begin :o := c; end;', ['o' => new Out\RefCursor()], $this->options());
 
         $read = static fn (): array => cursor($execution, 'o')->fetchBatch();
@@ -198,7 +198,7 @@ describe('ref cursors', function (): void {
     });
 
     it('describes its columns when empty', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $execution = $connection->execute(
             'begin open :o for select id, name from ref_categories where 1 = 0; end;',
             ['o' => new Out\RefCursor()],
@@ -218,7 +218,7 @@ describe('ref cursors', function (): void {
 
 describe('nested cursors', function (): void {
     it('reads after the parent is read to its end', function (): void {
-        $parent = $this->connect()->execute(NESTED, [], $this->options(fetchSize: 2))->cursor();
+        $parent = $this->session()->execute(NESTED, [], $this->options(fetchSize: 2))->cursor();
         assert($parent !== null);
         $rows = drain($parent);
 
@@ -232,7 +232,7 @@ describe('nested cursors', function (): void {
     });
 
     it('fails after its parent closes and the connection goes on', function (bool $started, string $read): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $parent = $connection->execute(NESTED, [], $this->options())->cursor();
         assert($parent !== null);
         $child = $parent->fetchBatch()[$started ? 0 : 1]['ITEMS'] ?? null;
@@ -252,7 +252,7 @@ describe('nested cursors', function (): void {
     })->with('nestedReads');
 
     it('keeps its parent open after the parent object is dropped', function (): void {
-        $connection = $this->connect(...$this->ownPool() + ['statementCacheSize' => 0]);
+        $connection = $this->session(...$this->ownPool() + ['statementCacheSize' => 0]);
         $parent = $connection->execute(NESTED, [], $this->options())->cursor();
         assert($parent !== null);
         $child = $parent->fetchBatch()[2]['ITEMS'] ?? null;
@@ -274,7 +274,7 @@ describe('cursors of every kind', function (): void {
             rowShape: RowShape::List,
             keyCase: KeyCase::Lower,
         );
-        $execution = $this->connect()->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\RefCursor()], $options);
+        $execution = $this->session()->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\RefCursor()], $options);
         $categories = cursor($execution, 'o');
 
         $batch = $categories->fetchBatch();
@@ -290,7 +290,7 @@ describe('cursors of every kind', function (): void {
     });
 
     it('raise no ora 01000 when dropped unread', function (Closure $open): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         for ($i = 0; $i < 1000; ++$i) {
             $open($connection);

@@ -114,7 +114,7 @@ dataset('refusals', function () {
 
 describe('binding rows', function (): void {
     it('binds each row by name whatever the order and case of its keys', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         many($connection, INSERT, [
             ['id' => 1, 'code' => 'one', 'qty' => 10],
@@ -126,7 +126,7 @@ describe('binding rows', function (): void {
     });
 
     it('makes a column clob for a long string', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $arrayDml = many($connection, 'begin :length := dml_text_length(:text); end;', [
             ['text' => 'short', 'length' => new Out\Number()],
@@ -139,7 +139,7 @@ describe('binding rows', function (): void {
     });
 
     it('binds nulls with the type of their column', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         many($connection, 'insert into tx_rows (id, qty, note) values (:id, :qty, :note)', [
             ['id' => 1, 'qty' => null, 'note' => null],
@@ -152,7 +152,7 @@ describe('binding rows', function (): void {
     });
 
     it('binds the ints and floats of one column as an exact number', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $exact = many($connection, 'begin :copy := :n; end;', [
             ['n' => 1, 'copy' => new Out\Number()],
@@ -164,7 +164,7 @@ describe('binding rows', function (): void {
     });
 
     it('binds objects collections and associative arrays per row', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $arrayDml = many($connection, MOVE_AND_SUM, [shapeRow(1), shapeRow(2), shapeRow(3)]);
 
@@ -175,7 +175,7 @@ describe('binding rows', function (): void {
     });
 
     it('refuses an object type that changes down a column', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $changed = shapeRow(2);
         $changed['point'] = new InOut\Struct('dml_polygon', null);
 
@@ -186,7 +186,7 @@ describe('binding rows', function (): void {
 
 describe('failing rows', function (): void {
     it('throw one array dml exception and apply nothing under autocommit', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $insert = static fn (): ArrayDml => many($connection, INSERT, withBadRows());
 
@@ -201,7 +201,7 @@ describe('failing rows', function (): void {
     });
 
     it('keep the earlier work of a transaction uncommitted', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $connection->execute('insert into tx_rows (id) values (1)', [], $this->options(autocommit: false));
 
         $insert = static fn (): ArrayDml => many($connection, INSERT, withBadRows(), autocommit: false);
@@ -215,7 +215,7 @@ describe('failing rows', function (): void {
     });
 
     it('throw an array dml exception when they are only duplicates', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $rows = valid(4);
         $rows[1]['id'] = 1;
         $rows[3]['code'] = 'c1';
@@ -230,7 +230,7 @@ describe('failing rows', function (): void {
     });
 
     it('apply nothing when a block fails at a row', function (bool $autocommit): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $block = static fn (): ArrayDml => many($connection, 'begin insert into tx_rows (id) values (:id); end;', [['id' => 1], ['id' => 2], ['id' => 1], ['id' => 3]], $autocommit);
 
@@ -241,7 +241,7 @@ describe('failing rows', function (): void {
     })->with(['under autocommit' => [true], 'inside a transaction' => [false]]);
 
     it('fail the call and apply nothing when more rows fail than the server lists', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         // One shared array for every failing row: little memory.
         $rows = [['id' => 1, 'code' => 'c1', 'qty' => 1], ...array_fill(0, 65536, ['id' => 2, 'code' => 'c2', 'qty' => -1])];
 
@@ -257,7 +257,7 @@ describe('failing rows', function (): void {
 
 describe('returning values', function (): void {
     it('gives one list per row in order', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         many($connection, INSERT, valid(4));
 
         $inserted = many($connection, 'insert into dml_bind_rows (id) values (:id) returning id * 10 into :tenfold', [
@@ -282,7 +282,7 @@ describe('returning values', function (): void {
     });
 
     it('gives one list of lobs per row', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $lobs = many($connection, 'update dml_lobs set label = label where id = :id returning text_value, binary_value into :t, :b', [
             ['id' => 1, 't' => new Out\Clob(), 'b' => new Out\Blob()],
@@ -297,7 +297,7 @@ describe('returning values', function (): void {
     });
 
     it('gives one list of objects and collections per row', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $shapes = many($connection, 'update dml_shapes set id = id where id = :id returning center, tags into :center, :tags', [
             ['id' => 1, 'center' => new Out\Struct('dml_point'), 'tags' => new Out\Collection('dml_tags')],
@@ -314,7 +314,7 @@ describe('returning values', function (): void {
     });
 
     it('gives one out value of a block per row in order', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $arrayDml = many($connection, 'begin :doubled := :n * 2; :name := :prefix || :n; end;', [
             ['n' => 1, 'doubled' => new Out\Number(), 'prefix' => 'a', 'name' => new Out\Varchar()],
@@ -329,7 +329,7 @@ describe('returning values', function (): void {
 
 describe('refusals', function (): void {
     it('fails naming the mistake', function (string $sql, array $rows, string $message): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         // @phpstan-ignore argument.type (what a caller without static analysis may pass)
         $refused = static fn (): ArrayDml => many($connection, $sql, $rows);
 
@@ -339,7 +339,7 @@ describe('refusals', function (): void {
     })->with('refusals');
 
     it('refuses a placeholder written twice', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $refused = static fn (): ArrayDml => many($connection, 'insert into batch_rows (id, code, qty) values (:id, :code, :id)', [['id' => 1, 'code' => 'a']]);
 
         expect($refused)->toThrow(function (UnsupportedException $thrown): void {
@@ -348,7 +348,7 @@ describe('refusals', function (): void {
     });
 
     it('refuses implicit results once the block ran and undoes its rows', function (bool $autocommit): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $block = 'declare c sys_refcursor; begin insert into tx_rows (id) values (:id); open c for select :id from dual; dbms_sql.return_result(c); end;';
 
         $run = static fn (): ArrayDml => many($connection, $block, [['id' => 1], ['id' => 2]], $autocommit);

@@ -130,7 +130,7 @@ dataset('cursorKindsAndLobModes', function (): array {
 
 describe('reading lobs', function (): void {
     it('gives a driver lob with its type, size and contents', function (string $sql, Type $type, int $size, string $contents): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $lob = lob(array_values($this->rows($connection, $sql)[0])[0]);
 
@@ -140,7 +140,7 @@ describe('reading lobs', function (): void {
     })->with('lobCells');
 
     it('reads a null lob as null', function (string $column): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $row = $this->rows($connection, "select $column as v from lob_reads where id = 3")[0];
 
@@ -151,7 +151,7 @@ describe('reading lobs', function (): void {
 
 describe('lobs from blocks and dml', function (): void {
     it('brings back driver lobs from the out binds of a block', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "begin :c := to_clob('text'); :n := to_nclob(unistr('\\65e5\\672c')); :b := to_blob(hextoraw('0102')); :none := null; end;",
@@ -166,7 +166,7 @@ describe('lobs from blocks and dml', function (): void {
     });
 
     it('brings back a driver lob from a returning into of a block', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             'begin update lob_reads set label = label where id = 1 returning text_value into :t; end;',
@@ -179,7 +179,7 @@ describe('lobs from blocks and dml', function (): void {
     });
 
     it('brings back one driver lob per row from a returning into of dml', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             'update lob_reads set label = label where id in (1, 2, 3) returning id, text_value, binary_value into :id, :t, :b',
@@ -201,7 +201,7 @@ describe('lobs from blocks and dml', function (): void {
 
 describe('lob lifetime', function (): void {
     it('fails once closed and can be closed twice', function (string $read): void {
-        $lob = lob($this->rows($this->connect(), 'select binary_value from lob_reads where id = 1')[0]['BINARY_VALUE'] ?? null);
+        $lob = lob($this->rows($this->session(), 'select binary_value from lob_reads where id = 1')[0]['BINARY_VALUE'] ?? null);
         $lob->close();
         $lob->close();
 
@@ -211,7 +211,7 @@ describe('lob lifetime', function (): void {
 
 describe('inline lobs', function (): void {
     it('brings lob columns as strings, empty and null', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, <<<'SQL'
             select id, text_value, binary_value, to_nclob(text_value) as national_value
@@ -226,7 +226,7 @@ describe('inline lobs', function (): void {
     });
 
     it('brings lob out binds as strings, empty and null', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "begin :c := to_clob('text'); :n := to_nclob(unistr('\\65e5\\672c')); :b := to_blob(hextoraw('0102'));
@@ -239,7 +239,7 @@ describe('inline lobs', function (): void {
     });
 
     it('reads whole on either side of the prefetch size', function (string $sql, array $expected): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, $sql, [], inline());
 
@@ -247,7 +247,7 @@ describe('inline lobs', function (): void {
     })->with('inlineContents');
 
     it('reads a 16 mib lob whole', function (string $column, string $kind): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $value = array_values($this->rows($connection, "select $column from lob_reads where id = 4", [], inline())[0])[0];
 
@@ -258,7 +258,7 @@ describe('inline lobs', function (): void {
 
 describe('lobs in cursors', function (): void {
     it('reads lob columns of a cursor like those of a query', function (string $kind, LobMode $mode): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $options = $this->options(values: new ValueMapping(lobs: $mode));
         $query = comparable($this->rows($connection, ALL_LOBS, [], $options));
         [$cursor, $parent] = cursorOf($kind, $connection, ALL_LOBS, $options);

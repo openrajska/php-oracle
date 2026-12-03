@@ -157,7 +157,7 @@ dataset('vectorMistakes', function () {
 
 describe('json columns', function (): void {
     it('decodes like json decode with exact numbers', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $row = $this->rows($connection, JSON_DOCUMENT)[0];
 
@@ -176,7 +176,7 @@ describe('json columns', function (): void {
     });
 
     it('follows the float mapping and keeps big integers exact', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $doc = sorted($this->rows($connection, JSON_DOCUMENT, options: $this->options(values: new ValueMapping(numbers: NumberMode::Float)))[0]['DOC']);
 
@@ -187,7 +187,7 @@ describe('json columns', function (): void {
     });
 
     it('maps extended scalars like their column types', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $doc = sorted(inTimeZone('America/Sao_Paulo', fn (): mixed => $this->rows($connection, JSON_EXTENDED_SCALARS)[0]['DOC']));
 
@@ -207,7 +207,7 @@ describe('json columns', function (): void {
     });
 
     it('follows the string mapping for temporals', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $doc = sorted($this->rows($connection, JSON_EXTENDED_SCALARS, options: $this->options(values: new ValueMapping(temporals: TemporalMode::String)))[0]['DOC']);
 
@@ -217,7 +217,7 @@ describe('json columns', function (): void {
     });
 
     it('fails loudly on an oson id and reads the rest of the document', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $fetch = fn (): array => $this->rows($connection, 'select data from jv_docs');
 
@@ -228,7 +228,7 @@ describe('json columns', function (): void {
 
 describe('vector columns', function (): void {
     it('gives lists or sparse vectors', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, 'select v32, v64, v8, vbin, s32, s64, s8, flex from jv_vectors order by id');
 
@@ -254,7 +254,7 @@ describe('vector columns', function (): void {
     });
 
     it('describes dimensions format and sparseness', function (): void {
-        $cursor = $this->connect()->execute('select v32, v64, v8, vbin, s32, s8, flex from jv_vectors', [], $this->options())->cursor();
+        $cursor = $this->session()->execute('select v32, v64, v8, vbin, s32, s8, flex from jv_vectors', [], $this->options())->cursor();
         assert($cursor !== null);
 
         $columns = $cursor->columns();
@@ -273,7 +273,7 @@ describe('vector columns', function (): void {
 
 describe('json binds', function (): void {
     it('stores each input kind as json', function (mixed $input, mixed $expected): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $options = $this->options(autocommit: false);
 
         $read = inTimeZone('America/Sao_Paulo', function () use ($connection, $input, $options): mixed {
@@ -301,7 +301,7 @@ describe('json binds', function (): void {
     ]);
 
     it('fails when its text is not utf8', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execute = fn () => $connection->execute('select :doc from dual', ['doc' => new In\Json(['bytes' => "\xff"])], $this->options());
 
@@ -311,7 +311,7 @@ describe('json binds', function (): void {
 
 describe('vector binds', function (): void {
     it('fills a float32 column from a float64 bind', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $options = $this->options(autocommit: false);
 
         $connection->execute(
@@ -328,7 +328,7 @@ describe('vector binds', function (): void {
     });
 
     it('reads back as bound in each format', function (In\Vector $bind, mixed $expected): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $read = $this->rows($connection, 'select :v v from dual', ['v' => $bind])[0]['V'];
 
@@ -336,7 +336,7 @@ describe('vector binds', function (): void {
     })->with('vectorBinds');
 
     it('checks its values', function (In\Vector $bind, string $message): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         expect(fn (): mixed => $connection->execute('select :v from dual', ['v' => $bind], $this->options()))
             ->toThrow(UsageException::class, "Bind 'v': $message");
@@ -359,7 +359,7 @@ describe('vector binds', function (): void {
 
 describe('plsql and returning into', function (): void {
     it('binds json and vector in out and in out through plsql', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "declare
@@ -406,7 +406,7 @@ describe('plsql and returning into', function (): void {
     });
 
     it('gives json and vector back from returning into', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $options = $this->options(autocommit: false);
 
         $values = $connection->execute(
@@ -426,7 +426,7 @@ describe('plsql and returning into', function (): void {
     });
 
     it('follows the value mapping for json out values', function (ValueMapping $mapping, array $expected): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $doc = inTimeZone('UTC', fn (): mixed => $connection->execute(
             // Dynamic: PL/SQL's own SQL turns the TIMESTAMP into text.

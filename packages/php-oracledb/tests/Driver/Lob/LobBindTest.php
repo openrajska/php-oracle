@@ -123,7 +123,7 @@ dataset('wrongValues', function () {
 
 describe('lob binds', function (): void {
     it('binds each lob class in, out and in out through its plsql type', function (string $plsql, Bindable $in, string $out, Bindable $inOut, string $change, string $changed): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "declare
@@ -147,7 +147,7 @@ describe('lob binds', function (): void {
     })->with('classes');
 
     it('binds null for each lob class', function (string $plsql, Bindable $in, Bindable $inOut): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "declare
@@ -168,7 +168,7 @@ describe('lob binds', function (): void {
     it('round trips a large in out lob', function (): void {
         $text = str_repeat("caf\u{e9} \u{65e5}\u{672c} ", 80_000);
         $binary = random_bytes((1 << 20) + 7);
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "begin :changed := :changed || 'end'; :bytes := :bytes; end;",
@@ -181,7 +181,7 @@ describe('lob binds', function (): void {
     });
 
     it('keeps a lob given back from a lob bind readable while it is held', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $out = $connection->execute('begin :o := :i; end;', ['i' => new In\Clob('kept'), 'o' => new Out\Clob()], $this->options())->outValues();
         $cursor = $connection->execute('select :b as b from dual', ['b' => new In\Blob("\x01\x02")], $this->options())->cursor();
         assert($cursor !== null);
@@ -200,7 +200,7 @@ describe('large lobs', function (): void {
         /** @var array{resource|string, resource|string, resource|string} $lobs */
         $lobs = $values();
         [$text, , $binary] = $lobs;
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $connection->execute(
             "insert into lob_binds (id, label, text_value, binary_value) values (100, 'written', :t, :b)",
@@ -222,7 +222,7 @@ describe('large lobs', function (): void {
         /** @var array{resource|string, resource|string, resource|string} $lobs */
         $lobs = $values();
         [$text, $national, $binary] = $lobs;
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $compared = $connection->execute(
             <<<'SQL'
@@ -251,7 +251,7 @@ describe('streams', function (): void {
     it('binds a stream from its position to its end', function (): void {
         $stream = stream('skip:kept');
         fseek($stream, 5);
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute('begin :o := :i; end;', ['i' => new In\Clob($stream), 'o' => new Out\Clob()], $this->options())->outValues();
 
@@ -260,7 +260,7 @@ describe('streams', function (): void {
     });
 
     it('binds an empty stream as an empty lob', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute('begin :length := dbms_lob.getlength(:e); end;', ['e' => new In\Blob(stream('')), 'length' => new Out\Number()], $this->options())->outValues();
 
@@ -270,7 +270,7 @@ describe('streams', function (): void {
 
 describe('invalid values', function (): void {
     it('refuses text that is not utf8 naming blob', function (Closure $bind, string $message): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execute = fn (): mixed => $connection->execute('begin :v := :v; end;', ['v' => $bind()], $this->options());
 
@@ -287,7 +287,7 @@ describe('invalid values', function (): void {
 
 describe('returning into', function (): void {
     it('brings back a lob written by sql', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             'update lob_binds set text_value = :v, binary_value = :w where id = 1 returning text_value, binary_value into :t, :b',
@@ -300,7 +300,7 @@ describe('returning into', function (): void {
     });
 
     it('brings back the lobs written by array dml as one list per row', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $sql = 'update lob_binds set text_value = :v, binary_value = :w where id = :id returning text_value, binary_value into :t, :b';
 
         $values = $connection->executeMany($sql, [

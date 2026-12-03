@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 use Pest\Expectation;
 use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
 use Rajska\Oracle\Database\Statement\Execution;
 
 /**
@@ -13,6 +14,16 @@ use Rajska\Oracle\Database\Statement\Execution;
 function connect(mixed ...$fields): Connection
 {
     return test()->connect(...$fields);
+}
+
+/**
+ * A standalone Driver Session to the test's schema, closed after the test,
+ * for the Driver contract's tests. Named arguments override config fields:
+ * `session(statementCacheSize: 0)`.
+ */
+function session(mixed ...$fields): Session
+{
+    return test()->session(...$fields);
 }
 
 /**

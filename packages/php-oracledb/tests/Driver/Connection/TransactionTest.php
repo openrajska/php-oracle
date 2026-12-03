@@ -61,7 +61,7 @@ dataset('unreadable blocks', function () {
 
 describe('autocommit', function (): void {
     it('shows a write to another session at once', function (string $sql, array $binds): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         /** @var array<string, mixed> $binds */
         $connection->execute($sql, $binds, $this->options());
@@ -70,7 +70,7 @@ describe('autocommit', function (): void {
     })->with('writes');
 
     it('leaves nothing applied or locked after a failed statement', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $connection->execute('insert into tx_rows (id) values (1)', [], $this->options());
 
         $failing = fn (): mixed => $connection->execute(
@@ -88,7 +88,7 @@ describe('autocommit', function (): void {
 
     it('commits nothing when a block ran but its results cannot be read', function (string $sql, Closure $binds): void {
         /** @var Closure(): array<string, mixed> $binds */
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $failing = fn (): mixed => $connection->execute($sql, $binds(), $this->options());
 
@@ -98,7 +98,7 @@ describe('autocommit', function (): void {
     })->with('unreadable blocks');
 
     it('leaves nothing when a dml ran but its returned values cannot be read', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $failing = fn (): mixed => $connection->execute(
             'insert into tx_docs values (\'{"name": "first"}\') returning data into :doc',
@@ -114,7 +114,7 @@ describe('autocommit', function (): void {
 
 describe('without autocommit', function (): void {
     it('keeps a write invisible until commit', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $connection->execute('insert into tx_rows (id) values (1)', [], $this->options(autocommit: false));
 
         $beforeCommit = committed(otherSession());
@@ -126,7 +126,7 @@ describe('without autocommit', function (): void {
     });
 
     it('undoes the write on rollback', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $connection->execute('insert into tx_rows (id) values (1)', [], $this->options(autocommit: false));
 
         $connection->rollback();

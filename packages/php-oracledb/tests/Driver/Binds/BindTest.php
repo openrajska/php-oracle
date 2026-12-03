@@ -98,7 +98,7 @@ dataset('mistakes', function () {
 
 describe('values without a type', function (): void {
     it('binds a plain value as its inferred type', function (mixed $value, string $dump, mixed $readBack): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $dumped = $this->value($connection, 'select dump(:v) from dual', ['v' => $value]);
         $read = $this->value($connection, 'select :v from dual', ['v' => $value]);
@@ -108,7 +108,7 @@ describe('values without a type', function (): void {
     })->with('inferred');
 
     it('binds a bool as boolean', function (bool $value, string $dump, string $truth): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $dumped = $this->value($connection, 'select dump(:v) from dual', ['v' => $value]);
         $tested = $this->value($connection, "select case when :v then 'true' else 'false' end from dual", ['v' => $value]);
@@ -121,7 +121,7 @@ describe('values without a type', function (): void {
     ]);
 
     it('binds a string as varchar2 up to 32767 bytes and as a clob beyond', function (int $bytes, string $type): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         // 4-byte characters, so a cut inside one would show.
         $value = str_repeat('x', $bytes % 4) . str_repeat("\u{1f600}", intdiv($bytes, 4));
 
@@ -149,7 +149,7 @@ describe('values without a type', function (): void {
     ]);
 
     it('binds a float as the exact number its shortest text shows', function (float $float, string $literal): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $equal = $this->value($connection, "select case when cast(:f as number) = $literal then 1 else 0 end from dual", ['f' => $float]);
 
@@ -167,7 +167,7 @@ describe('values without a type', function (): void {
 
 describe('placeholders', function (): void {
     it('matches the binds of a block to its placeholders in any order and case', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execution = $connection->execute(
             'begin :Total := :a + :b; :Echo := to_char(:b) || :a; end;',
@@ -181,7 +181,7 @@ describe('placeholders', function (): void {
 
 describe('the statement cache', function (): void {
     it('takes binds of different types for one sql text', function (): void {
-        $connection = $this->connect(statementCacheSize: 20);
+        $connection = $this->session(statementCacheSize: 20);
         $sid = $this->sid($connection);
         $binds = [[1, 1], ['x', 'x'], [2, 2], ['y', 'y'], [2.5, '2.5'], [null, null], [3, 3], [Color::Green, 'green'], [Priority::High, 2], ['z', 'z']];
 
@@ -197,7 +197,7 @@ describe('the statement cache', function (): void {
         $lengths = [];
 
         foreach (['first Session', 'second Session'] as $session) {
-            $connection = $this->connect(statementCacheSize: 20, standalone: true);
+            $connection = $this->session(statementCacheSize: 20, standalone: true);
             foreach ($sequences as $i => $sizes) {
                 foreach ($sizes as $bytes) {
                     $text = str_repeat('x', $bytes);
@@ -214,7 +214,7 @@ describe('the statement cache', function (): void {
 
 describe('bind mistakes', function (): void {
     it('fails naming the fix', function (array $binds, string $sql, string $fix): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         // @phpstan-ignore argument.type (the mistake is the point)
         $execute = fn (): mixed => $connection->execute($sql, $binds, $this->options());
 
@@ -225,7 +225,7 @@ describe('bind mistakes', function (): void {
     })->with('mistakes');
 
     it('lets an exception thrown while turning a value into a string reach the caller', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $thrown = new DomainException('from __toString');
         $value = new readonly class ($thrown) implements Stringable {
             public function __construct(private Throwable $thrown)

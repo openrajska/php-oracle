@@ -45,7 +45,7 @@ abstract class TestCase extends BaseTestCase
      * A standalone Session, closed after the test, as Laravel purges its
      * connections between tests; named arguments override config fields.
      */
-    public function connect(mixed ...$fields): Session
+    public function session(mixed ...$fields): Session
     {
         $connection = $this->driver()->connect(self::config(...['standalone' => true, ...$fields]));
         $this->connections[] = $connection;
@@ -54,7 +54,7 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Config fields that give a test a Pool of its own (connect() is
+     * Config fields that give a test a Pool of its own (session() is
      * standalone otherwise): a Pool lives as long as the process, so one
      * test's Sessions would otherwise be another's. Only `connectTimeout`
      * changes, by a millisecond per call.
@@ -136,17 +136,5 @@ abstract class TestCase extends BaseTestCase
         self::assertIsString($sid);
 
         return (int) $sid;
-    }
-
-    /**
-     * Which Session is behind a Connection: its AUDSID, unique per logon
-     * (a SID is reused by the next Session in its slot).
-     */
-    public static function session(Session $connection): string
-    {
-        $session = self::value($connection, "select sys_context('userenv', 'sessionid') from dual");
-        self::assertIsString($session);
-
-        return $session;
     }
 }

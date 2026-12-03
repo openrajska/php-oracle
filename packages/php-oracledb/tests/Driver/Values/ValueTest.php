@@ -33,7 +33,7 @@ beforeEach(function (): void {
 
 describe('numbers', function (): void {
     it('maps a number to int or the canonical exact string', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $row = $this->rows($connection, <<<'SQL'
             select 1 one, -1 minus_one, 0 zero,
@@ -70,13 +70,13 @@ describe('numbers', function (): void {
     it('maps a non integral number to a float under the float mapping', function (): void {
         $float = $this->options(values: new ValueMapping(numbers: NumberMode::Float));
 
-        $row = $this->rows($this->connect(), 'select 12.5 half, 5 five, 0.1 tenth, cast(null as number) nothing from dual', options: $float)[0];
+        $row = $this->rows($this->session(), 'select 12.5 half, 5 five, 0.1 tenth, cast(null as number) nothing from dual', options: $float)[0];
 
         expect($row)->toBe(['HALF' => 12.5, 'FIVE' => 5, 'TENTH' => 0.1, 'NOTHING' => null]);
     });
 
     it('gives floats for binary float and double columns with nan and infinities', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $row = $this->rows($connection, <<<'SQL'
             select to_binary_float(0.1) bf, to_binary_double(0.1) bd,
@@ -104,7 +104,7 @@ describe('numbers', function (): void {
     });
 
     it('stores binary float and double binds with nan and infinities', function (float $value, string $text): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = [];
         foreach ([new In\BinaryFloat($value), new In\BinaryDouble($value)] as $bind) {
@@ -126,7 +126,7 @@ describe('numbers', function (): void {
 
 describe('dates and times', function (): void {
     it('gives the wall clock of date and timestamp in the zone of php', function (): void {
-        $row = inTimeZone('America/Sao_Paulo', fn (): array => $this->rows($this->connect(), <<<'SQL'
+        $row = inTimeZone('America/Sao_Paulo', fn (): array => $this->rows($this->session(), <<<'SQL'
             select date '2026-03-01' + 1/24 + 2/1440 + 3/86400 d,
                    cast(timestamp '2026-03-01 10:00:00' as timestamp(0)) t0,
                    cast(timestamp '2026-03-01 10:00:00.123456' as timestamp(6)) t6,
@@ -155,7 +155,7 @@ describe('dates and times', function (): void {
         $stored = "to_date('$text', 'SYYYY-MM-DD HH24:MI:SS')";
 
         [$fetched, $equal, $readBack] = inTimeZone('America/Sao_Paulo', function () use ($stored, $bind): array {
-            $connection = $this->connect();
+            $connection = $this->session();
             $fetched = $this->value($connection, "select $stored from dual");
             assert($fetched instanceof DateTimeImmutable);
             $value = $bind === 'Date' ? new In\Date($fetched) : new In\Timestamp($fetched);
@@ -172,7 +172,7 @@ describe('dates and times', function (): void {
     })->with(['-4712-01-01 12:00:00', '-0001-12-31 23:59:59', '0001-01-01 00:00:00', '9999-12-31 23:59:59'])->with(['Date', 'Timestamp']);
 
     it('keeps the offset of a timestamp with time zone', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $row = $this->rows($connection, <<<'SQL'
             select timestamp '2026-03-01 10:00:00.5 -03:00' minus3,
@@ -194,7 +194,7 @@ describe('dates and times', function (): void {
 
     it('stores the offset of the bound object', function (DateTimeInterface $date, string $expected): void {
         [$stored, $readBack] = inTimeZone('America/Sao_Paulo', function () use ($date): array {
-            $connection = $this->connect();
+            $connection = $this->session();
             $bind = ['v' => new In\TimestampTz($date)];
 
             return [
@@ -213,7 +213,7 @@ describe('dates and times', function (): void {
     ]);
 
     it('fails for an offset with seconds', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $localMeanTime = new DateTimeImmutable('1890-01-01 00:00:00', new DateTimeZone('America/Sao_Paulo'));
 
         expect(fn (): mixed => $connection->execute('select :v from dual', ['v' => new In\TimestampTz($localMeanTime)], $this->options()))
@@ -223,7 +223,7 @@ describe('dates and times', function (): void {
     });
 
     it('binds a date whose offset has seconds as an instant', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $localMeanTime = new DateTimeImmutable('1890-01-01 00:00:00', new DateTimeZone('America/Sao_Paulo'));
 
         $utc = $this->value(
@@ -236,7 +236,7 @@ describe('dates and times', function (): void {
     });
 
     it('gives a timestamp with local time zone as the instant in the zone of php', function (string $zone, string $expected): void {
-        $row = inTimeZone($zone, fn (): array => $this->rows($this->connect(), <<<'SQL'
+        $row = inTimeZone($zone, fn (): array => $this->rows($this->session(), <<<'SQL'
             select cast(timestamp '2026-03-01 13:00:00.25 +00:00' as timestamp with local time zone) instant,
                    cast(null as timestamp with local time zone) nothing
               from dual
@@ -249,13 +249,13 @@ describe('dates and times', function (): void {
     ]);
 
     it('names the zone of php as the session time zone', function (string $zone): void {
-        $sessionZone = inTimeZone($zone, fn (): mixed => $this->value($this->connect(), 'select sessiontimezone from dual'));
+        $sessionZone = inTimeZone($zone, fn (): mixed => $this->value($this->session(), 'select sessiontimezone from dual'));
 
         expect($sessionZone)->toBe($zone);
     })->with(['America/New_York', 'UTC']);
 
     it('gives intervals as date intervals', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $row = $this->rows($connection, <<<'SQL'
             select interval '3 04:05:06.789' day to second ds,
@@ -280,7 +280,7 @@ describe('dates and times', function (): void {
     it('gives nls independent iso text under the string mapping', function (string $nls): void {
         $row = inTimeZone('America/Sao_Paulo', function () use ($nls): array {
             // Standalone: a pooled Session would keep the ALTER SESSION.
-            $connection = $this->connect(standalone: true);
+            $connection = $this->session(standalone: true);
             if ($nls !== '') {
                 $connection->execute("alter session set $nls", [], $this->options());
             }
@@ -316,7 +316,7 @@ describe('dates and times', function (): void {
 
 describe('other types', function (): void {
     it('maps char raw and boolean columns as stated', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $row = $this->rows($connection, <<<'SQL'
             select cast('ab' as char(5)) ch, cast(unistr('\00e7b') as nchar(4)) nch,
@@ -340,7 +340,7 @@ describe('other types', function (): void {
     });
 
     it('maps long and long raw columns to text and bytes', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $texts = $this->rows($connection, 'select id, text from value_longs order by id');
         $bytes = $this->rows($connection, 'select id, bytes from value_long_raws order by id');
@@ -350,7 +350,7 @@ describe('other types', function (): void {
     });
 
     it('reads a rowid as its text and binds it back to find its row', function (string $table, string $column, mixed $expected): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $row = $this->rows($connection, "select rowid rid, cast(rowid as varchar2(4000)) rid_text, cast(null as rowid) no_rid from $table")[0];
         assert(\is_string($row['RID']));
 
@@ -380,7 +380,7 @@ describe('other types', function (): void {
 
         [$before, $after] = inTimeZone('America/Sao_Paulo', function () use ($sql, $float): array {
             // Standalone: a pooled Session would keep the ALTER SESSION.
-            $connection = $this->connect(standalone: true);
+            $connection = $this->session(standalone: true);
             $read = fn (Options | null $options = null): array => array_map(temporalText(...), $this->rows($connection, $sql, [], $options)[0]);
             $before = [$read(), $read($float)];
             $connection->execute(<<<'SQL'

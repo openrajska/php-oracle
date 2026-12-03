@@ -104,7 +104,7 @@ describe('reading output', function (): void {
 describe('releasing the session', function (): void {
     it('purges unread output on release', function (bool $close, bool $enable): void {
         $first = disabled(Oracle::connect($this->config(...pooled())));
-        $session = session($first);
+        $session = sessionId($first);
         $first->enableOutput();
         $first->run("begin dbms_output.put_line('secret of A'); end;");
 
@@ -115,13 +115,13 @@ describe('releasing the session', function (): void {
             $second->enableOutput();
         }
         $second->run("begin dbms_output.put_line('of B'); end;");
-        expect(session($second))->toBe($session, "B has A's Session.")
+        expect(sessionId($second))->toBe($session, "B has A's Session.")
             ->and($second->output())->toBe($enable ? ['of B'] : []);
     })->with('releasesAndNextUsers');
 
     it('purges output when the connection is dropped before its cursor', function (): void {
         $first = disabled(Oracle::connect($this->config(...pooled())));
-        $session = session($first);
+        $session = sessionId($first);
         $first->enableOutput();
         $first->run("begin dbms_output.put_line('secret of A'); end;");
 
@@ -136,7 +136,7 @@ describe('releasing the session', function (): void {
 
         $second = $this->connect(...pooled());
         expect($rest)->toBe([['N' => 2], ['N' => 3]])
-            ->and(session($second))->toBe($session, "B has A's Session.")
+            ->and(sessionId($second))->toBe($session, "B has A's Session.")
             ->and($second->output())->toBeEmpty();
     });
 
@@ -242,7 +242,7 @@ function release(Connection | null &$connection, bool $close): void
 /**
  * Which Session is behind a Connection: its AUDSID, unique per logon.
  */
-function session(Connection $connection): string
+function sessionId(Connection $connection): string
 {
     $session = $connection->select("select sys_context('userenv', 'sessionid') from dual")->value();
     assert(\is_string($session));

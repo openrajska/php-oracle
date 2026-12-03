@@ -64,7 +64,7 @@ dataset('withoutResults', function () {
 
 describe('implicit results', function (): void {
     it('gives the results in order next to an out value', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execution = $connection->execute(
             'begin implicit_results(:n); select count(*) into :total from implicit_items; end;',
@@ -79,7 +79,7 @@ describe('implicit results', function (): void {
     });
 
     it('reads the results interleaved', function (): void {
-        $execution = $this->connect()->execute('begin implicit_results(:n); end;', ['n' => 4], $this->options(fetchSize: 2));
+        $execution = $this->session()->execute('begin implicit_results(:n); end;', ['n' => 4], $this->options(fetchSize: 2));
         [$items, $categories] = results($execution, 2);
 
         $batches = [$categories->fetchBatch(), $items->fetchBatch(), $categories->fetchBatch(), $items->fetchBatch(), $items->fetchBatch(), $categories->fetchBatch(), $categories->fetchBatch()];
@@ -96,7 +96,7 @@ describe('implicit results', function (): void {
     });
 
     it('reads a result on its own after its execution is dropped', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $categories = results($connection->execute('begin implicit_results(:n); end;', ['n' => 3], $this->options()), 2)[1];
 
         $ids = array_column(drain($categories), 'ID');
@@ -107,7 +107,7 @@ describe('implicit results', function (): void {
 
     it('gives no results for a statement without return result', function (string $sql, array $binds): void {
         /** @var array<string, mixed> $binds */
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $results = $connection->execute($sql, $binds, $this->options())->implicitResults();
 
@@ -115,7 +115,7 @@ describe('implicit results', function (): void {
     })->with('withoutResults');
 
     it('throws every time a raise follows return result', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $execute = fn (): mixed => $connection->execute("begin implicit_results(3); raise_application_error(-20056, 'after the results'); end;", [], $this->options());
 
         for ($i = 0; $i < 500; ++$i) {
@@ -135,7 +135,7 @@ describe('implicit results', function (): void {
             keyCase: KeyCase::Lower,
         );
 
-        $execution = $this->connect()->execute('begin implicit_results(:n); end;', ['n' => 5], $options);
+        $execution = $this->session()->execute('begin implicit_results(:n); end;', ['n' => 5], $options);
 
         [$items, $categories] = results($execution, 2);
         expect(array_column($items->columns(), 'name'))->toBe(['id', 'name', 'price'])

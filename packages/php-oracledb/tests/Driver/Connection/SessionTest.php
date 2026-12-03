@@ -26,7 +26,7 @@ beforeEach(function (): void {
 
 describe('server version', function (): void {
     it('has five parts and matches version full', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $version = $connection->serverVersion();
 
@@ -37,7 +37,7 @@ describe('server version', function (): void {
 
 describe('tracing', function (): void {
     it('shows the config tracing in v session after the first round trip', function (): void {
-        $connection = $this->connect(tracing: new Tracing(
+        $connection = $this->session(tracing: new Tracing(
             module: 'billing',
             action: 'close month',
             clientIdentifier: 'user-42',
@@ -58,7 +58,7 @@ describe('tracing', function (): void {
 
 describe('fetch size', function (): void {
     it('lets the fetch size of an execute govern its cursor', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $rows = 'select level n from dual connect by level <= 25';
 
         $small = $connection->execute($rows, [], $this->options(fetchSize: 7))->cursor();
@@ -74,7 +74,7 @@ describe('fetch size', function (): void {
 
 describe('call timeout', function (): void {
     it('throws timeout exception over the call timeout and the connection survives', function (): void {
-        $connection = $this->connect(...$this->ownPool());
+        $connection = $this->session(...$this->ownPool());
         $sql = 'select count(*) from session_bulk a, session_bulk b';
         $started = microtime(true);
 
@@ -90,7 +90,7 @@ describe('call timeout', function (): void {
     });
 
     it('throws timeout exception for a fetch over the call timeout', function (): void {
-        $connection = $this->connect(...$this->ownPool() + ['maxConnections' => 2]);
+        $connection = $this->session(...$this->ownPool() + ['maxConnections' => 2]);
         $cursor = $connection->execute(
             'select session_slow(level, case when level > 2 then 1 else 0 end) n from dual connect by level <= 4',
             [],
@@ -104,7 +104,7 @@ describe('call timeout', function (): void {
     });
 
     it('completes a read whose round trips each stay under the call timeout', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $started = microtime(true);
 
         $rows = $this->rows(
@@ -119,7 +119,7 @@ describe('call timeout', function (): void {
     });
 
     it('breaks the connection when it runs out during a server sleep', function (): void {
-        $connection = $this->connect(...$this->ownPool());
+        $connection = $this->session(...$this->ownPool());
 
         $sleep = fn (): mixed => $connection->execute('begin dbms_session.sleep(3); end;', [], $this->options(timeout: 0.5));
 
@@ -133,7 +133,7 @@ describe('call timeout', function (): void {
 
 describe('killed sessions', function (): void {
     it('turns tracing and the call timeout into connection lost', function (): void {
-        $connection = $this->connect(...$this->ownPool() + ['maxConnections' => 2]);
+        $connection = $this->session(...$this->ownPool() + ['maxConnections' => 2]);
         kill($this->sid($connection));
         $connection->trace(new Tracing(module: 'after the kill'));
         $started = microtime(true);

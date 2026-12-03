@@ -283,7 +283,7 @@ dataset('attributes beyond their type', function () {
 
 describe('reading objects', function (): void {
     it('gives object and collection columns as arrays', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, 'select * from obj_shapes order by id');
 
@@ -291,7 +291,7 @@ describe('reading objects', function (): void {
     });
 
     it('gives the same arrays from the columns of a cursor', function (string $kind): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $query = 'select * from obj_shapes order by id';
         $cursor = $kind === 'REF CURSOR'
             ? $connection->execute("begin open :o for $query; end;", ['o' => new Out\RefCursor()], $this->options())->outValues()['o'][0]
@@ -304,7 +304,7 @@ describe('reading objects', function (): void {
     })->with(['REF CURSOR', 'Implicit result']);
 
     it('gives the objects of a pipelined function as arrays', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, 'select value(t) as p from table(obj_pkg.points(2)) t');
 
@@ -315,7 +315,7 @@ describe('reading objects', function (): void {
     });
 
     it('describes object and collection columns with their type', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $schema = $this->value($connection, "select sys_context('userenv', 'current_schema') from dual");
         assert(\is_string($schema));
         $cursor = $connection->execute('select center, tags, outline from obj_shapes', [], $this->options())->cursor();
@@ -334,7 +334,7 @@ describe('reading objects', function (): void {
 
 describe('attributes', function (): void {
     it('follow the key case in their keys', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows(
             $connection,
@@ -346,7 +346,7 @@ describe('attributes', function (): void {
     });
 
     it('keep the case of a quoted name', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, 'select "OBJ_Mixed_Point"(1, 2) as p from dual');
 
@@ -354,7 +354,7 @@ describe('attributes', function (): void {
     });
 
     it('map like columns under the default mapping', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = inTimeZone('America/Sao_Paulo', fn (): array => $this->rows($connection, 'select value from obj_all_scalars_tab order by id'));
 
@@ -381,7 +381,7 @@ describe('attributes', function (): void {
     });
 
     it('follow the float mapping for numbers', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $value = struct($this->rows($connection, 'select value from obj_all_scalars_tab where id = 1', options: $this->options(values: new ValueMapping(numbers: NumberMode::Float)))[0]['VALUE']);
 
@@ -389,7 +389,7 @@ describe('attributes', function (): void {
     });
 
     it('follow the string mapping for temporals and keep intervals as objects', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $value = struct(inTimeZone('America/Sao_Paulo', fn (): mixed => $this->rows($connection, 'select value from obj_all_scalars_tab where id = 1', options: $this->options(values: new ValueMapping(temporals: TemporalMode::String)))[0]['VALUE']));
 
@@ -398,7 +398,7 @@ describe('attributes', function (): void {
     });
 
     it('follow the lower key case in their keys', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, 'select value from obj_all_scalars_tab where id = 1', options: $this->options(keyCase: KeyCase::Lower));
 
@@ -406,7 +406,7 @@ describe('attributes', function (): void {
     });
 
     it('read a boolean as stored', function (string $flag, bool | null $expected, string $through): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $built = "obj_all_scalars(null, null, null, null, null, null, null, null, $flag, null, null, null, null, null, null)";
 
         $value = $through === 'PL/SQL'
@@ -423,7 +423,7 @@ describe('attributes', function (): void {
 
 describe('binding objects', function (): void {
     it('binds a struct in out and in out', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             'begin :o := obj_pkg.make_point(:x, :y, :label); obj_pkg.move_point(:io, 1, 2); :n := obj_pkg.count_vertices(:polygon); end;',
@@ -445,7 +445,7 @@ describe('binding objects', function (): void {
     });
 
     it('binds a collection in out and in out', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "begin obj_pkg.reverse_numbers(:numbers, :reversed); obj_pkg.append_tag(:tags, 'z'); :sum := obj_pkg.sum_numbers(:numbers); end;",
@@ -462,7 +462,7 @@ describe('binding objects', function (): void {
     });
 
     it('binds an associative array in out and in out', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             'begin obj_pkg.fill_map(3, :filled); :sum := obj_pkg.sum_map(:map); :io := :io; end;',
@@ -479,7 +479,7 @@ describe('binding objects', function (): void {
     });
 
     it('binds a struct and collections into sql', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $options = $this->options(autocommit: false);
 
         $inserted = $connection->execute(INSERT_SHAPE, newShape(), $options)->rowCount();
@@ -491,7 +491,7 @@ describe('binding objects', function (): void {
     });
 
     it('gives back the struct and collection an insert returns', function (string $sql): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             $sql,
@@ -507,7 +507,7 @@ describe('binding objects', function (): void {
     ]);
 
     it('gives back the objects of every row an update returns', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             'update obj_shapes set id = id where id in (1, 2, 3) returning id, center, tags into :id_o, :center_o, :tags_o',
@@ -526,7 +526,7 @@ describe('binding objects', function (): void {
     });
 
     it('fails loudly returning a nested table column and the connection stays usable', function (string $sql): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $returning = fn (): mixed => $connection->execute($sql, ['outline_o' => new Out\Collection('obj_point_list')], $this->options(autocommit: false));
 
@@ -539,7 +539,7 @@ describe('binding objects', function (): void {
     ]);
 
     it('binds a fetched value back unchanged', function (ValueMapping $values): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $options = $this->options(values: $values);
 
         [$value, $shape, $back] = inTimeZone('Asia/Kathmandu', function () use ($connection, $options): array {
@@ -574,7 +574,7 @@ describe('binding objects', function (): void {
         $value['C_BOOLEAN'] = true;
         $value['C_NCHAR'] = 'ç';
 
-        $text = $this->connect()->execute(
+        $text = $this->session()->execute(
             "declare v obj_all_scalars := :i; begin :s := to_char(v.c_number) || '|' || to_char(v.c_date, 'YYYY-MM-DD HH24:MI:SS') || '|' || to_char(v.c_tstz, 'YYYY-MM-DD HH24:MI:SS.FF3 TZH:TZM') || '|' || to_char(sys_extract_utc(v.c_tsltz), 'YYYY-MM-DD HH24:MI:SS') || '|' || case when v.c_boolean then 'T' else 'F' end || '|' || v.c_nchar || '|'; end;",
             ['i' => new In\Struct('obj_all_scalars', $value), 's' => new Out\Varchar()],
             $this->options(),
@@ -586,7 +586,7 @@ describe('binding objects', function (): void {
 
     it('keeps null empty and all null values apart in and out', function (): void {
         $nullPoint = ['X' => null, 'Y' => null, 'LABEL' => null];
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             <<<'SQL'
@@ -625,7 +625,7 @@ describe('binding objects', function (): void {
     });
 
     it('keeps the sparse and negative keys of an associative array in order', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             ECHO_BLOCK,
@@ -637,7 +637,7 @@ describe('binding objects', function (): void {
     });
 
     it('gives a sparse nested table as a list', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute('begin :o := obj_kinds.sparse_numbers; end;', ['o' => new Out\Collection('obj_number_list')], $this->options())->outValues();
 
@@ -646,7 +646,7 @@ describe('binding objects', function (): void {
 
     it('takes ten thousand ids in a table of a collection bind', function (string $type, array $ids): void {
         /** @var list<int|string> $ids */
-        $connection = $this->connect();
+        $connection = $this->session();
         $bind = ['ids' => new In\Collection($type, $ids)];
 
         $all = $this->rows($connection, 'select count(*) as n, sum(column_value) as s from table(:ids)', $bind);
@@ -661,7 +661,7 @@ describe('binding objects', function (): void {
     ]);
 
     it('fails naming the fix for a mistake', function (Bindable $bind, string $message): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $schema = $this->value($connection, "select sys_context('userenv', 'current_schema') from dual");
         assert(\is_string($schema));
         $expected = str_replace(schemaPlaceholder(), $schema, $message);
@@ -674,7 +674,7 @@ describe('binding objects', function (): void {
     })->with('mistakes');
 
     it('refuses an attribute beyond its type and the connection stays usable', function (Bindable $bind, string $message): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $binding = fn (): mixed => $connection->execute(ECHO_BLOCK, ['i' => $bind, 'o' => new Out\Number()], $this->options());
 
@@ -685,7 +685,7 @@ describe('binding objects', function (): void {
 
 describe('type names', function (): void {
     it('resolves a type name under oracle identifier rules', function (string $name): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $schema = $this->value($connection, "select sys_context('userenv', 'current_schema') from dual");
         assert(\is_string($schema));
         $name = str_replace(schemaPlaceholder(), strtolower($schema), $name);
@@ -704,7 +704,7 @@ describe('type names', function (): void {
     ]);
 
     it('resolves a quoted mixed case type name', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(ECHO_BLOCK, ['i' => new In\Struct('"OBJ_Mixed_Point"', ['x' => 1, 'y' => 2]), 'o' => new Out\Struct('"OBJ_Mixed_Point"')], $this->options())->outValues();
 
@@ -712,7 +712,7 @@ describe('type names', function (): void {
     });
 
     it('resolves package types', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             'begin :r := :r; :n := :n; end;',
@@ -727,7 +727,7 @@ describe('type names', function (): void {
     });
 
     it('fails naming an unknown type', function (string $unknown): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $bind = fn (): mixed => $connection->execute(ECHO_BLOCK, ['i' => new In\Struct($unknown, null), 'o' => new Out\Number()], $this->options());
 
@@ -743,7 +743,7 @@ describe('type names', function (): void {
 
     it('fails loudly or stays consistent after alter type elsewhere', function (): void {
         $type = 'obj_evolving_' . bin2hex(random_bytes(3));
-        $connection = $this->connect(standalone: true);
+        $connection = $this->session(standalone: true);
         $connection->execute("create type $type as object (a number)", [], $this->options());
 
         $echo = fn (array $value): mixed => $connection->execute(
@@ -752,8 +752,8 @@ describe('type names', function (): void {
             $this->options(),
         )->outValues()['o'][0];
         $echo(['a' => 1]);
-        $this->connect()->execute("alter type $type add attribute (b varchar2(10)) cascade", [], $this->options());
-        $fresh = $this->connect(standalone: true);
+        $this->session()->execute("alter type $type add attribute (b varchar2(10)) cascade", [], $this->options());
+        $fresh = $this->session(standalone: true);
         $fetch = fn (): mixed => $this->value($connection, "select $type(4, 'y') from dual");
 
         expect(fn (): mixed => $echo(['a' => 2]))->toThrow(function (QueryException $queryException): void {
@@ -789,7 +789,7 @@ describe('type names', function (): void {
 
 describe('unsupported attributes', function (): void {
     it('fail loudly on read when v1 does not map their type', function (string $value, string $named): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $read = fn (): array => $this->rows($connection, "select $value as v from dual");
 
@@ -809,7 +809,7 @@ describe('unsupported attributes', function (): void {
     it('fail loudly on bind when they hold a lob value', function (string $attribute, string $value): void {
         $holder = ['id' => 1, 'doc' => null, 'ndoc' => null, 'bin' => null];
         $holder[$attribute] = $value;
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $bind = fn (): mixed => $connection->execute(ECHO_BLOCK, ['i' => new In\Struct('obj_lob_holder', $holder), 'o' => new Out\Struct('obj_lob_holder')], $this->options());
 
@@ -824,7 +824,7 @@ describe('unsupported attributes', function (): void {
     ]);
 
     it('fail loudly on bind when the type has a ref or bfile attribute', function (string $type): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $bind = fn (): mixed => $connection->execute(ECHO_BLOCK, ['i' => new In\Struct($type, null), 'o' => new Out\Number()], $this->options());
 
@@ -834,7 +834,7 @@ describe('unsupported attributes', function (): void {
     })->with(['obj_ref_holder', 'obj_bfile_holder']);
 
     it('bind and read as null when they are null lobs', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $holder = ['id' => 1, 'doc' => null, 'ndoc' => null, 'bin' => null];
 
         $values = $connection->execute(ECHO_BLOCK, ['i' => new In\Struct('obj_lob_holder', $holder), 'o' => new Out\Struct('obj_lob_holder')], $this->options())->outValues();
@@ -845,7 +845,7 @@ describe('unsupported attributes', function (): void {
 
 describe('inheritance', function (): void {
     it('reads a supertype instance in a supertype column', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, 'select animal from obj_animals where id = 1');
 
@@ -853,7 +853,7 @@ describe('inheritance', function (): void {
     });
 
     it('fails loudly reading a subtype instance', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $read = fn (): array => $this->rows($connection, 'select animal from obj_animals where id = 2');
 
@@ -861,7 +861,7 @@ describe('inheritance', function (): void {
     });
 
     it('fails loudly binding a subtype instance', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $bind = fn (): mixed => $connection->execute(ECHO_BLOCK, ['i' => new In\Struct('obj_dog', ['name' => 'rex', 'breed' => 'lab']), 'o' => new Out\Number()], $this->options());
 
@@ -875,7 +875,7 @@ describe('inheritance', function (): void {
 describe('nested collections', function (): void {
     it('binds a collection of collections in and out', function (): void {
         $matrix = [[1, 2], [], null, [null]];
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(ECHO_BLOCK, ['i' => new In\Collection('obj_number_matrix', $matrix), 'o' => new Out\Collection('obj_number_matrix')], $this->options())->outValues();
 
@@ -883,7 +883,7 @@ describe('nested collections', function (): void {
     });
 
     it('binds an associative array of objects in and out', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             ECHO_BLOCK,
@@ -895,7 +895,7 @@ describe('nested collections', function (): void {
     });
 
     it('fails loudly binding an index by varchar2', function (Bindable $bind): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $bindIt = fn (): mixed => $connection->execute('begin :o := obj_kinds.string_map; end;', ['o' => $bind], $this->options());
 

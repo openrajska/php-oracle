@@ -125,7 +125,7 @@ describe('connect strings', function (): void {
     it('rejects easy connect plus parameters before any network io', function (string $parameters, string $instead): void {
         $started = microtime(true);
 
-        $connect = fn (): Session => $this->connect(dsn: NOWHERE . $parameters);
+        $connect = fn (): Session => $this->session(dsn: NOWHERE . $parameters);
 
         expect($connect)->toThrow(function (ConfigurationException $exception) use ($started, $instead): void {
             expect($exception->getMessage())->toContain('Easy Connect Plus')->toContain($instead)
@@ -136,7 +136,7 @@ describe('connect strings', function (): void {
     it('rejects a descriptor key the backend would ignore before any network io', function (string $setting, string $key, string $instead): void {
         $started = microtime(true);
 
-        $connect = fn (): Session => $this->connect(dsn: descriptor(NOWHERE, $setting));
+        $connect = fn (): Session => $this->session(dsn: descriptor(NOWHERE, $setting));
 
         expect($connect)->toThrow(function (ConfigurationException $exception) use ($started, $key, $instead): void {
             expect($exception->getMessage())->toContain("The dsn sets $key")->toContain($instead)
@@ -151,7 +151,7 @@ describe('connect strings', function (): void {
         }
         $started = microtime(true);
 
-        $connect = fn (): Session => $fromTnsAdmin ? $this->connect(dsn: strtoupper($alias)) : $this->connect(dsn: $alias, configDir: $directory);
+        $connect = fn (): Session => $fromTnsAdmin ? $this->session(dsn: strtoupper($alias)) : $this->session(dsn: $alias, configDir: $directory);
 
         expect($connect)->toThrow(function (ConfigurationException $exception) use ($started, $directory, $message): void {
             expect($exception->getMessage())->toContain(str_replace('{directory}', $directory, $message))
@@ -174,7 +174,7 @@ describe('connect strings', function (): void {
             putenv('TNS_ADMIN=' . tnsnames(['other, RAJSKA_TEST' => $easy]));
         }
 
-        $connection = $this->connect(...[...$fields, 'standalone' => true]);
+        $connection = $this->session(...[...$fields, 'standalone' => true]);
 
         expect($this->value($connection, 'select 1 from dual'))->toBe(1);
     })->with([
@@ -189,7 +189,7 @@ describe('connect strings', function (): void {
         $server = $server();
         $started = microtime(true);
 
-        $connect = fn (): Session => $this->connect(dsn: $server['dsn'], connectTimeout: 1.5, standalone: $standalone);
+        $connect = fn (): Session => $this->session(dsn: $server['dsn'], connectTimeout: 1.5, standalone: $standalone);
 
         expect($connect)->toThrow(function (ConnectionException $exception) use ($started): void {
             expect($exception->getCode())->toBe(12170)
@@ -243,7 +243,7 @@ describe('tls', function (): void {
     it('connects through a private ca with its pem wallet', function (bool $standalone): void {
         $dsn = variable('ORACLE_TLS_CONNECT_STRING');
 
-        $connection = $this->connect(dsn: $dsn, walletLocation: wallet('ca'), standalone: $standalone, connectTimeout: $this->ownPool()['connectTimeout']);
+        $connection = $this->session(dsn: $dsn, walletLocation: wallet('ca'), standalone: $standalone, connectTimeout: $this->ownPool()['connectTimeout']);
 
         expect(protocol($connection))->toBe('tcps');
     })->with('pooledAndStandalone');
@@ -251,7 +251,7 @@ describe('tls', function (): void {
     it('connects over mtls with the client pem wallet', function (string $wallet, string | null $walletPassword, bool $standalone): void {
         $dsn = variable('ORACLE_MTLS_CONNECT_STRING');
 
-        $connection = $this->connect(
+        $connection = $this->session(
             dsn: $dsn,
             walletLocation: wallet($wallet),
             walletPassword: $walletPassword,
@@ -270,7 +270,7 @@ describe('tls', function (): void {
         $host = $withTheRoots ? ($address === '127.0.0.1' ? '127.0.0.2' : $address) : $parts['host'];
         $fields = ['dsn' => "tcps://$host:{$parts['port']}/{$parts['service']}", 'standalone' => true, ...($withTheRoots ? ['walletLocation' => wallet('ca')] : [])];
 
-        $connect = fn (): Session => $this->connect(...$fields);
+        $connect = fn (): Session => $this->session(...$fields);
 
         expect($connect)->toThrow(ConnectionException::class, $message);
     })->with([
@@ -281,7 +281,7 @@ describe('tls', function (): void {
     it('fails with conversion instructions for a wallet that is not pem', function (string $wallet): void {
         $started = microtime(true);
 
-        $connect = fn (): Session => $this->connect(dsn: 'tcps://' . NOWHERE, walletLocation: wallet($wallet));
+        $connect = fn (): Session => $this->session(dsn: 'tcps://' . NOWHERE, walletLocation: wallet($wallet));
 
         expect($connect)->toThrow(function (ConfigurationException $exception) use ($started): void {
             expect($exception->getMessage())->toContain('has no ewallet.pem')->toContain('openssl pkcs12 -in')->toContain('-out ')
@@ -292,7 +292,7 @@ describe('tls', function (): void {
     it('gives a configuration error for a wallet location without any wallet', function (): void {
         $started = microtime(true);
 
-        $connect = fn (): Session => $this->connect(dsn: 'tcps://' . NOWHERE, walletLocation: tnsnames([]));
+        $connect = fn (): Session => $this->session(dsn: 'tcps://' . NOWHERE, walletLocation: tnsnames([]));
 
         expect($connect)->toThrow(function (ConfigurationException $exception) use ($started): void {
             expect($exception->getMessage())->toContain('No ewallet.pem')
@@ -324,7 +324,7 @@ describe('proxy users', function (): void {
         $user = strtoupper($this->config()->user);
         $client = "{$user}_CLIENT";
 
-        $connection = $this->connect(proxyUser: $client, standalone: $standalone, connectTimeout: $this->ownPool()['connectTimeout']);
+        $connection = $this->session(proxyUser: $client, standalone: $standalone, connectTimeout: $this->ownPool()['connectTimeout']);
 
         expect($this->rows(
             $connection,
@@ -335,7 +335,7 @@ describe('proxy users', function (): void {
 
 describe('drcp', function (): void {
     it('reports a unique violation with no ora 03301 line and no bound value', function (): void {
-        $connection = $this->connect(dsn: $this->config()->dsn . ':pooled', connectTimeout: $this->ownPool()['connectTimeout']);
+        $connection = $this->session(dsn: $this->config()->dsn . ':pooled', connectTimeout: $this->ownPool()['connectTimeout']);
         $insert = 'insert into drcp_rows (id, code) values (:id, :code)';
         $connection->execute($insert, ['id' => 41, 'code' => 'DRCP41a'], $this->options(autocommit: false));
 

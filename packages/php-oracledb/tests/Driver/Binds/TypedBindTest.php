@@ -148,7 +148,7 @@ dataset('intervals too large', function () {
 
 describe('temporal binds', function (): void {
     it('binds each temporal class in, out and in out through its plsql type', function (string $plsql, Bindable $in, string $out, Bindable $outBind, Bindable $inOut, string $change, string $changed): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = inTimeZone('America/Sao_Paulo', fn (): array => $connection->execute(
             "declare
@@ -168,7 +168,7 @@ describe('temporal binds', function (): void {
     })->with('temporalClasses');
 
     it('stores the wall clock for wall clock types and the instant for zoned types', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $tokyo = new DateTimeImmutable('2026-03-01 10:00:00.123456', new DateTimeZone('Asia/Tokyo'));
 
         $stored = inTimeZone('America/Sao_Paulo', fn (): array => $connection->execute(
@@ -214,7 +214,7 @@ describe('temporal binds', function (): void {
     })->with('intervals too large');
 
     it('binds the largest interval of each type', function (Bindable $bind, string $expected): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $text = $this->value($connection, 'select to_char(:v) from dual', ['v' => $bind]);
 
@@ -227,7 +227,7 @@ describe('temporal binds', function (): void {
 
 describe('scalar binds', function (): void {
     it('binds each class in, out and in out through its plsql type', function (string $plsql, Bindable $in, mixed $out, Bindable $outBind, Bindable $inOut, string $change, mixed $changed): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "declare
@@ -249,7 +249,7 @@ describe('scalar binds', function (): void {
     })->with('classes');
 
     it('binds null for each class', function (string $plsql, Bindable $in, Bindable $out, Bindable $inOut): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "declare
@@ -268,7 +268,7 @@ describe('scalar binds', function (): void {
     })->with('nulls');
 
     it('binds a rowid in, out and in out', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $rowid = $this->value($connection, 'select rowidtochar(rowid) from typed_items where id = 1');
         assert(\is_string($rowid));
 
@@ -292,7 +292,7 @@ describe('scalar binds', function (): void {
 
     it('keeps a number string exact under any nls', function (): void {
         // Standalone: a pooled Session would keep the ALTER SESSION.
-        $connection = $this->connect(standalone: true);
+        $connection = $this->session(standalone: true);
         $connection->execute("alter session set nls_numeric_characters = ',.'", [], $this->options());
 
         $dump = $this->value($connection, 'select dump(:v) from dual', ['v' => new In\Number('12.30')]);
@@ -309,7 +309,7 @@ describe('scalar binds', function (): void {
     })->with('floats beyond binary_float');
 
     it('refuses a varchar of bytes that are not utf8', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $execute = fn (): mixed => $connection->execute('begin :v := :v; end;', ['v' => new In\Varchar("\xff")], $this->options());
 
         expect($execute)->toThrow(function (UsageException $thrown): void {
@@ -321,7 +321,7 @@ describe('scalar binds', function (): void {
 
 describe('returning into', function (): void {
     it('gives the one row of an insert', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execution = $connection->execute(
             'insert into typed_rows (id, name) values (:id, :name) returning id, name into :rid, :rname',
@@ -334,7 +334,7 @@ describe('returning into', function (): void {
     });
 
     it('gives every row of an update, and none when nothing matches', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $two = $connection->execute(
             'update typed_items set price = price where id in (1, 2) returning id, name into :id, :name',
@@ -353,7 +353,7 @@ describe('returning into', function (): void {
     });
 
     it('reads the longest sql varchar2', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "update typed_items set price = price where id = 1 returning rpad('x', 4000, 'x') into :name",
@@ -367,7 +367,7 @@ describe('returning into', function (): void {
 
 describe('varchar sizes', function (): void {
     it('holds 32767 bytes in a varchar out', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "begin
@@ -382,7 +382,7 @@ describe('varchar sizes', function (): void {
     });
 
     it('grows a varchar in out to 32767 bytes', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "begin
@@ -399,7 +399,7 @@ describe('varchar sizes', function (): void {
 
 describe('char and national text', function (): void {
     it('matches a blank padded char only with a char bind', function (mixed $bind, int $matches): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $count = $this->value($connection, "select count(*) from (select cast('AB' as char(5)) code from dual) where code = :code", ['code' => $bind]);
 
@@ -411,7 +411,7 @@ describe('char and national text', function (): void {
     ]);
 
     it('keeps the padding of a char out', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             "declare c char(5) := 'AB'; n nchar(4) := n'\u{e7}'; begin :c := c; :n := n; end;",
@@ -423,7 +423,7 @@ describe('char and national text', function (): void {
     });
 
     it('binds multibyte nvarchar and nchar text in the national character set', function (string $text, string $class): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $bind = ['v' => $class === 'NVarchar' ? new In\NVarchar($text) : new In\NChar($text)];
 
         $read = $this->value($connection, 'select :v from dual', $bind);
@@ -435,7 +435,7 @@ describe('char and national text', function (): void {
     })->with(['ç', '日本', '😀', 'ç日😀'])->with(['NVarchar', 'NChar']);
 
     it('carries multibyte text in nvarchar out and in out', function (string $text): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             'begin :o := :i; :io := :io || :i; end;',
@@ -449,7 +449,7 @@ describe('char and national text', function (): void {
 
 describe('out values', function (): void {
     it('keeps the case the user wrote in out value keys', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $values = $connection->execute(
             'begin :TOTAL := 1; :name := 2; :Mixed := 3; end;',
@@ -461,7 +461,7 @@ describe('out values', function (): void {
     });
 
     it('follows the column mapping', function (NumberMode $numbers, TemporalMode $temporals, LobMode $lobs): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $options = new Options(true, null, 100, new ValueMapping($numbers, $temporals, $lobs), RowShape::Assoc, KeyCase::Native);
 
         $values = inTimeZone('America/Sao_Paulo', fn (): array => $connection->execute(

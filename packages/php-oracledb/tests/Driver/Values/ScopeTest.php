@@ -48,7 +48,7 @@ dataset('unreadableColumns', function () {
 
 describe('long columns', function (): void {
     it('reads back long and long raw values up to 32767 bytes as written', function (int $bytes): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $text = str_repeat('ç', intdiv($bytes, 2)) . str_repeat('x', $bytes % 2);
         $binary = substr(str_repeat("\x00\xff\x7f", $bytes), 0, $bytes);
 
@@ -61,7 +61,7 @@ describe('long columns', function (): void {
     })->with([1, 4000, 32767]);
 
     it('refuses a long bind over 32767 bytes', function (Bindable $bind, string $fix): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         expect(fn (): mixed => $connection->execute('insert into scope_long_rows (id, text) values (1, :v)', ['v' => $bind], $this->options()))
             ->toThrow(function (UnsupportedException $unsupportedException) use ($fix): void {
@@ -72,7 +72,7 @@ describe('long columns', function (): void {
 
 describe('unreadable column types', function (): void {
     it('describes the column and fails only on fetch', function (string $kind, string $sql, string $type, string | null $objectType, string $name): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         [$cursor, $parent] = cursorOf($kind, $connection, $sql);
 
         $column = $cursor->columns()[0];
@@ -87,7 +87,7 @@ describe('unreadable column types', function (): void {
     })->with(['query', 'REF CURSOR', 'nested CURSOR()'])->with('unreadableColumns');
 
     it('fetches nothing from an empty result', function (string $sql, string $type, string | null $objectType): void {
-        $cursor = $this->connect()->execute("$sql where 1 = 0", [], $this->options())->cursor();
+        $cursor = $this->session()->execute("$sql where 1 = 0", [], $this->options())->cursor();
         assert($cursor !== null);
 
         $rows = $cursor->fetchBatch();
@@ -99,7 +99,7 @@ describe('unreadable column types', function (): void {
 
 describe('anydata', function (): void {
     it('reads a null as null', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, 'select case when 1 = 0 then sys.anydata.convertnumber(5) end v from dual');
 
@@ -107,7 +107,7 @@ describe('anydata', function (): void {
     });
 
     it('never shows the value when a fetch fails', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $fetch = fn (): array => $this->rows($connection, 'select sys.anydata.convertvarchar2(:v) v from dual', ['v' => 'secret']);
 
@@ -117,7 +117,7 @@ describe('anydata', function (): void {
     });
 
     it('fails naming the opaque type when bound', function (Bindable $bind): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $bindIt = fn (): mixed => $connection->execute('begin :v := :v; end;', ['v' => $bind], $this->options());
 

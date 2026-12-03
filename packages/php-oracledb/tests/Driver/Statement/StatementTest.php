@@ -127,7 +127,7 @@ describe('running statements', function (): void {
             "update statement_items set name = name where name = :v /* $tag */",
             "declare x varchar2(100) := :v; /* $tag */ begin null; end;",
         ];
-        $connection = $this->connect();
+        $connection = $this->session();
 
         foreach ($statements as $sql) {
             $connection->execute($sql, ['v' => $value], $this->options());
@@ -140,7 +140,7 @@ describe('running statements', function (): void {
     });
 
     it('returns a complete execution for every statement kind', function (string $sql, int $rowCount, bool $query): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execution = $connection->execute($sql, [], $this->options());
 
@@ -152,7 +152,7 @@ describe('running statements', function (): void {
     })->with('statementKinds');
 
     it('refuses a statement that is not a query without running it', function (string $sql): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $query = fn () => $connection->query($sql, [], $this->options());
 
@@ -161,7 +161,7 @@ describe('running statements', function (): void {
     })->with('statements that are not queries');
 
     it('refuses a fetch size out of range without running the statement', function (int $fetchSize): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execute = fn () => $connection->execute('insert into statement_rows (id) values (1)', [], $this->options(fetchSize: $fetchSize));
 
@@ -172,7 +172,7 @@ describe('running statements', function (): void {
 
 describe('rows', function (): void {
     it('take the row shape and key case of the options', function (RowShape $rowShape, KeyCase $keyCase, array $expected): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, 'select 1 as one, 2 as "Two", 3 as "three" from dual', options: $this->options(rowShape: $rowShape, keyCase: $keyCase));
 
@@ -180,7 +180,7 @@ describe('rows', function (): void {
     })->with('rowShapes');
 
     it('fail at cursor open with a hint when column names repeat under assoc', function (string $sql, KeyCase $keyCase): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execute = fn (): mixed => $connection->execute($sql, [], $this->options(keyCase: $keyCase));
 
@@ -191,7 +191,7 @@ describe('rows', function (): void {
     })->with('duplicateColumns');
 
     it('read repeated column names as list rows', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $rows = $this->rows($connection, 'select 1 as a, 2 as a from dual', options: $this->options(rowShape: RowShape::List));
 
@@ -202,7 +202,7 @@ describe('rows', function (): void {
         schema()->run('create json collection table statement_docs');
         schema()->run('insert into statement_docs values (\'{"name": "first"}\')');
 
-        $connection = $this->connect();
+        $connection = $this->session();
         $cursor = $this->cursor(
             $connection,
             "select level n, case when level = 5 then (select data from statement_docs) else json('{}') end doc from dual connect by level <= 10",
@@ -221,7 +221,7 @@ describe('rows', function (): void {
 
 describe('column descriptions', function (): void {
     it('describe every scalar field before the first row and for an empty result', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $cursor = $connection->execute(<<<'SQL'
             select i.id, i.price, i.name, i.created_at, i.rowid,
@@ -268,7 +268,7 @@ describe('column descriptions', function (): void {
 
     it('describe json vector object collection cursor and bfile fields', function (): void {
         $schema = strtoupper($this->config()->user);
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $cursor = $connection->execute(<<<'SQL'
             select cast(null as json) j,
@@ -294,7 +294,7 @@ describe('column descriptions', function (): void {
     });
 
     it('describe long columns and follow the key case', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $cursor = $connection->execute(
             'select t.text, b.bytes from statement_longs t cross join statement_long_raws b',
@@ -310,7 +310,7 @@ describe('column descriptions', function (): void {
 
 describe('closing the connection', function (): void {
     it('fails every call and every result as use after close', function (Closure $prepare): void {
-        $connection = $this->connect(...$this->ownPool());
+        $connection = $this->session(...$this->ownPool());
         $use = $prepare($connection);
         assert($use instanceof Closure);
         $connection->close();
@@ -324,7 +324,7 @@ describe('closing the connection', function (): void {
 
 describe('failing statements', function (): void {
     it('throws unique violation exception for a duplicate key', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $sql = "insert into statement_codes (id, code) values (1, 'duplicate')";
 
         $insert = fn (): mixed => $connection->execute($sql, [], $this->options());
@@ -338,7 +338,7 @@ describe('failing statements', function (): void {
     });
 
     it('keeps the ora 03301 line and the bound value out of a unique violation', function (): void {
-        $connection = $this->connect(...$this->ownPool());
+        $connection = $this->session(...$this->ownPool());
         $insert = 'insert into statement_codes (id, code) values (:id, :code)';
         $connection->execute($insert, ['id' => 2, 'code' => 'zq39secret'], $this->options(autocommit: false));
 
@@ -352,7 +352,7 @@ describe('failing statements', function (): void {
     });
 
     it('throws query exception with the server offset for a syntax error', function (string $sql, int $code, int $offset): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $execute = fn (): mixed => $connection->execute($sql, [], $this->options());
 
@@ -370,7 +370,7 @@ describe('failing statements', function (): void {
 
 describe('compilation warnings', function (): void {
     it('gives a warning every time a compilation error runs', function (): void {
-        $connection = $this->connect();
+        $connection = $this->session();
 
         $warnings = [
             $connection->execute(INVALID_UNIT, [], $this->options())->warning(),
@@ -382,7 +382,7 @@ describe('compilation warnings', function (): void {
     });
 
     it('gives no warning for the statement after a compilation error', function (string $sql): void {
-        $connection = $this->connect();
+        $connection = $this->session();
         $connection->execute(INVALID_UNIT, [], $this->options());
 
         $warning = $connection->execute($sql, [], $this->options())->warning();
