@@ -478,105 +478,154 @@ mod tests {
     //! database cannot all provoke.
 
     use oracledb::ErrorKind;
+    use rstest::rstest;
 
     use super::{Kind, kind_of, kind_of_code};
 
     /// Spec #32 §11, as written there.
-    const SPEC_BROKEN_CODES: [usize; 28] = [
-        22, 28, 31, 45, 378, 600, 602, 603, 609, 1012, 1041, 1043, 1089, 1092, 2396, 3113, 3114,
-        3122, 3135, 12153, 12537, 12547, 12570, 12572, 12583, 27146, 28511, 56600,
-    ];
+    #[rstest]
+    #[case::ora_00022(22)]
+    #[case::ora_00028(28)]
+    #[case::ora_00031(31)]
+    #[case::ora_00045(45)]
+    #[case::ora_00378(378)]
+    #[case::ora_00600(600)]
+    #[case::ora_00602(602)]
+    #[case::ora_00603(603)]
+    #[case::ora_00609(609)]
+    #[case::ora_01012(1012)]
+    #[case::ora_01041(1041)]
+    #[case::ora_01043(1043)]
+    #[case::ora_01089(1089)]
+    #[case::ora_01092(1092)]
+    #[case::ora_02396(2396)]
+    #[case::ora_03113(3113)]
+    #[case::ora_03114(3114)]
+    #[case::ora_03122(3122)]
+    #[case::ora_03135(3135)]
+    #[case::ora_12153(12153)]
+    #[case::ora_12537(12537)]
+    #[case::ora_12547(12547)]
+    #[case::ora_12570(12570)]
+    #[case::ora_12572(12572)]
+    #[case::ora_12583(12583)]
+    #[case::ora_27146(27146)]
+    #[case::ora_28511(28511)]
+    #[case::ora_56600(56600)]
+    fn classifies_a_broken_ora_code_as_connection_lost(#[case] code: usize) {
+        let kind = kind_of_code(code);
 
-    #[test]
-    fn every_broken_ora_code_classifies_as_connection_lost() {
-        for code in SPEC_BROKEN_CODES {
-            assert_eq!(kind_of_code(code), Kind::ConnectionLost, "ORA-{code:05}");
-        }
+        assert_eq!(kind, Kind::ConnectionLost);
     }
 
     #[test]
-    fn ora_12170_classifies_as_connection() {
-        assert_eq!(kind_of_code(12170), Kind::Connection);
+    fn classifies_ora_12170_as_connection() {
+        let kind = kind_of_code(12170);
+
+        assert_eq!(kind, Kind::Connection);
     }
 
-    #[test]
-    fn other_ora_codes_classify_as_database() {
-        for code in [1, 54, 904, 942, 1001, 1002, 1013, 1017, 2091, 22165] {
-            assert_eq!(kind_of_code(code), Kind::Database, "ORA-{code:05}");
-        }
+    #[rstest]
+    #[case::ora_00001(1)]
+    #[case::ora_00054(54)]
+    #[case::ora_00904(904)]
+    #[case::ora_00942(942)]
+    #[case::ora_01001(1001)]
+    #[case::ora_01002(1002)]
+    #[case::ora_01013(1013)]
+    #[case::ora_01017(1017)]
+    #[case::ora_02091(2091)]
+    #[case::ora_22165(22165)]
+    fn classifies_another_ora_code_as_database(#[case] code: usize) {
+        let kind = kind_of_code(code);
+
+        assert_eq!(kind, Kind::Database);
     }
 
     /// `UnknownTtcMessageType` is not here: its payload type is private to
     /// the crate, so it cannot be built outside it.
-    #[test]
-    fn every_broken_error_kind_classifies_as_connection_lost() {
-        for kind in [
-            ErrorKind::DeadConnection,
-            ErrorKind::UnableToRecover,
-            ErrorKind::StreamOperation,
-            ErrorKind::TlsOperation,
-            ErrorKind::UnexpectedError,
-            ErrorKind::UnknownServerSidePiggyback(0),
-            ErrorKind::OutOfData,
-            ErrorKind::ParseError("x".to_string(), 0),
-        ] {
-            assert_eq!(kind_of(&kind), Kind::ConnectionLost, "{kind:?}");
-        }
+    #[rstest]
+    #[case::dead_connection(ErrorKind::DeadConnection)]
+    #[case::unable_to_recover(ErrorKind::UnableToRecover)]
+    #[case::stream_operation(ErrorKind::StreamOperation)]
+    #[case::tls_operation(ErrorKind::TlsOperation)]
+    #[case::unexpected_error(ErrorKind::UnexpectedError)]
+    #[case::unknown_server_side_piggyback(ErrorKind::UnknownServerSidePiggyback(0))]
+    #[case::out_of_data(ErrorKind::OutOfData)]
+    #[case::parse_error(ErrorKind::ParseError("x".to_string(), 0))]
+    fn classifies_a_broken_error_kind_as_connection_lost(#[case] error: ErrorKind) {
+        let kind = kind_of(&error);
+
+        assert_eq!(kind, Kind::ConnectionLost);
     }
 
     /// Values 6: a TSLTZ value under a named DBTIMEZONE fails in the crate
     /// as not implemented (`DBTIMEZONE` is set at database creation, so the
     /// suite's database cannot provoke it).
     #[test]
-    fn a_feature_the_crate_lacks_classifies_as_unsupported() {
-        assert_eq!(
-            kind_of(&ErrorKind::NotImplemented(
-                "named database time zone".to_string()
-            )),
-            Kind::Unsupported
-        );
+    fn classifies_a_feature_the_crate_lacks_as_unsupported() {
+        let error = ErrorKind::NotImplemented("named database time zone".to_string());
+
+        let kind = kind_of(&error);
+
+        assert_eq!(kind, Kind::Unsupported);
     }
 
     /// Objects 12: what the crate cannot read or write in an Object fails
-    /// as unsupported; a value that does not fit its type, as usage.
-    #[test]
-    fn object_errors_classify_as_unsupported_or_usage() {
-        for kind in [
-            ErrorKind::UnsupportedTdsType(9),
-            ErrorKind::UnsupportedObjectMetadataType("X".to_string()),
-            ErrorKind::UnsupportedDbObjectAttributeType(
-                "attribute A".to_string(),
-                "CLOB".to_string(),
-            ),
-            ErrorKind::UnsupportedDbObjectSubtype("HR.DOG".to_string()),
-            ErrorKind::UnsupportedDbType(oracledb::DB_TYPE_XMLTYPE),
-        ] {
-            assert_eq!(kind_of(&kind), Kind::Unsupported, "{kind:?}");
-        }
-        for kind in [
-            ErrorKind::WrongDbObjectTypeKind("HR.LIST".to_string(), "an object type"),
-            ErrorKind::CannotStoreDbObjectValue("x".to_string(), "y".to_string(), "z".to_string()),
-            ErrorKind::MissingDbObjectType("x".to_string()),
-        ] {
-            assert_eq!(kind_of(&kind), Kind::Usage, "{kind:?}");
-        }
+    /// as unsupported.
+    #[rstest]
+    #[case::an_unsupported_tds_type(ErrorKind::UnsupportedTdsType(9))]
+    #[case::an_unsupported_metadata_type(ErrorKind::UnsupportedObjectMetadataType(
+        "X".to_string()
+    ))]
+    #[case::an_unsupported_attribute_type(ErrorKind::UnsupportedDbObjectAttributeType(
+        "attribute A".to_string(),
+        "CLOB".to_string(),
+    ))]
+    #[case::an_unsupported_subtype(ErrorKind::UnsupportedDbObjectSubtype("HR.DOG".to_string()))]
+    #[case::an_unsupported_db_type(ErrorKind::UnsupportedDbType(oracledb::DB_TYPE_XMLTYPE))]
+    fn classifies_an_object_the_crate_cannot_handle_as_unsupported(#[case] error: ErrorKind) {
+        let kind = kind_of(&error);
+
+        assert_eq!(kind, Kind::Unsupported);
+    }
+
+    /// Objects 12: a value that does not fit its Object type fails as usage.
+    #[rstest]
+    #[case::a_wrong_type_kind(ErrorKind::WrongDbObjectTypeKind(
+        "HR.LIST".to_string(),
+        "an object type"
+    ))]
+    #[case::a_value_the_attribute_cannot_store(ErrorKind::CannotStoreDbObjectValue(
+        "x".to_string(),
+        "y".to_string(),
+        "z".to_string()
+    ))]
+    #[case::a_missing_type(ErrorKind::MissingDbObjectType("x".to_string()))]
+    fn classifies_an_object_value_that_does_not_fit_as_usage(#[case] error: ErrorKind) {
+        let kind = kind_of(&error);
+
+        assert_eq!(kind, Kind::Usage);
     }
 
     #[test]
-    fn a_call_timeout_classifies_as_timeout() {
-        assert_eq!(kind_of(&ErrorKind::CallTimeoutExceeded), Kind::Timeout);
+    fn classifies_a_call_timeout_as_timeout() {
+        let error = ErrorKind::CallTimeoutExceeded;
+
+        let kind = kind_of(&error);
+
+        assert_eq!(kind, Kind::Timeout);
     }
 
-    #[test]
-    fn other_error_kinds_classify_as_database() {
-        for kind in [
-            ErrorKind::NotConnected,
-            ErrorKind::NoDataFound,
-            ErrorKind::LockPoisoned,
-            ErrorKind::InvalidColumnIndex(3),
-            ErrorKind::DbObjectTypeChanged("HR.POINT".to_string()),
-        ] {
-            assert_eq!(kind_of(&kind), Kind::Database, "{kind:?}");
-        }
+    #[rstest]
+    #[case::not_connected(ErrorKind::NotConnected)]
+    #[case::no_data_found(ErrorKind::NoDataFound)]
+    #[case::lock_poisoned(ErrorKind::LockPoisoned)]
+    #[case::invalid_column_index(ErrorKind::InvalidColumnIndex(3))]
+    #[case::db_object_type_changed(ErrorKind::DbObjectTypeChanged("HR.POINT".to_string()))]
+    fn classifies_another_error_kind_as_database(#[case] error: ErrorKind) {
+        let kind = kind_of(&error);
+
+        assert_eq!(kind, Kind::Database);
     }
 }

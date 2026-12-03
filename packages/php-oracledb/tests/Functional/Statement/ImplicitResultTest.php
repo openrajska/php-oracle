@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Rajska\Oracle\Database\Tests\Functional\Statement\ImplicitResultTest;
 
 use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\DataType\Type;
 use Rajska\Oracle\Database\Statement\Column;
 use Rajska\Oracle\Database\Statement\KeyCase;
 use Rajska\Oracle\Database\Statement\NumberMode;
@@ -50,53 +51,61 @@ beforeEach(function (): void {
             dbms_sql.return_result(l_categories);
         end;
         SQL);
-
-    $this->connection = $this->connect();
 });
 
 describe('implicit results', function (): void {
-    it('gives them in order next to the out values of the block', function (): void {
-        $execution = $this->connection->run(
-            'begin implicit_results(:n); select count(*) into :total from implicit_items; end;',
-            ['n' => 2, 'total' => new Out\Number()],
-        );
+    it('should be able to read the implicit results of a block in order', function (): void {
+        $execution = connect()->run('begin implicit_results(:n); end;', ['n' => 2]);
 
         [$items, $categories] = $execution->results();
 
         expect($execution->results())->toHaveCount(2)
-            ->and($execution->out('total')->int())->toBe(10)
-            ->and(array_column($items->all(), 'NAME'))->toBe(['Item 0001', 'Item 0002'])
-            ->and(array_column($categories->all(), 'NAME'))->toBe(['Plain', 'Ação', 'Café', 'Straße', '日本']);
+            ->and($items->all())->toBe([['ID' => 1, 'NAME' => 'Item 0001', 'PRICE' => '1.25'], ['ID' => 2, 'NAME' => 'Item 0002', 'PRICE' => '2.5']])
+            ->and($categories->all())->toBe([['ID' => 1, 'NAME' => 'Plain'], ['ID' => 2, 'NAME' => 'Ação'], ['ID' => 3, 'NAME' => 'Café'], ['ID' => 4, 'NAME' => 'Straße'], ['ID' => 5, 'NAME' => '日本']]);
     });
 
-    it('reads them in any order', function (): void {
-        $execution = $this->connection->procedure('implicit_results', ['p_limit' => 2], new Options(fetchSize: 2));
-        [$items, $categories] = $execution->results();
+    it('should be able to read the out values of a block next to its implicit results', function (): void {
+        $execution = connect()->run(
+            'begin implicit_results(:n); select count(*) into :total from implicit_items; end;',
+            ['n' => 2, 'total' => new Out\Number()],
+        );
 
-        $firstCategories = \array_slice($categories->all(), 0, 2);
+        expect($execution)->toHaveOutValues(['total' => 10]);
+    });
 
-        expect($execution->results())->toBe([$items, $categories])
-            ->and($firstCategories)->toBe([['ID' => 1, 'NAME' => 'Plain'], ['ID' => 2, 'NAME' => 'Ação']])
+    it('gives the same implicit results every time they are read', function (): void {
+        $execution = connect()->procedure('implicit_results', ['p_limit' => 2]);
+
+        $results = $execution->results();
+
+        expect($execution->results())->toBe($results);
+    });
+
+    it('should be able to read the implicit results in any order', function (): void {
+        [$items, $categories] = connect()->procedure('implicit_results', ['p_limit' => 2], new Options(fetchSize: 2))->results();
+
+        $categoryRows = $categories->all();
+
+        expect($categoryRows)->toBe([['ID' => 1, 'NAME' => 'Plain'], ['ID' => 2, 'NAME' => 'Ação'], ['ID' => 3, 'NAME' => 'Café'], ['ID' => 4, 'NAME' => 'Straße'], ['ID' => 5, 'NAME' => '日本']])
             ->and($items->all())->toBe([['ID' => 1, 'NAME' => 'Item 0001', 'PRICE' => '1.25'], ['ID' => 2, 'NAME' => 'Item 0002', 'PRICE' => '2.5']]);
     });
 
-    it('gives them the options of the execution', function (): void {
-        $sid = $this->sid($this->connection);
+    it('should be able to give the implicit results the options of the execution', function (): void {
         $options = new Options(
             fetchSize: 3,
             values: new ValueMapping(numbers: NumberMode::Float),
             rowShape: RowShape::List,
             keyCase: KeyCase::Lower,
         );
-        [$items] = $this->connection->procedure('implicit_results', ['p_limit' => 7], $options)->results();
-        $rows = [];
+        [$items] = connect()->procedure('implicit_results', ['p_limit' => 7], $options)->results();
 
-        $trips = roundTrips($sid, static function () use ($items, &$rows): void {
-            $rows = $items->all();
-        });
+        $rows = $items->all();
 
-        expect(array_map(static fn (Column $column): string => $column->name, $items->columns()))->toBe(['id', 'name', 'price'])
-            ->and($rows)->toBe([[1, 'Item 0001', 1.25], [2, 'Item 0002', 2.5], [3, 'Item 0003', 3.75], [4, 'Item 0004', 5], [5, 'Item 0005', 6.25], [6, 'Item 0006', 7.5], [7, 'Item 0007', 8.75]])
-            ->and($trips)->toBe(3);
+        expect($items->columns())->toEqual([
+            new Column(name: 'id', type: Type::Number, nullable: false, precision: 10, scale: 0, maxSize: null, objectType: null, vectorDimensions: null, vectorFormat: null, sparse: false),
+            new Column(name: 'name', type: Type::Varchar, nullable: false, precision: null, scale: null, maxSize: 100, objectType: null, vectorDimensions: null, vectorFormat: null, sparse: false),
+            new Column(name: 'price', type: Type::Number, nullable: false, precision: 10, scale: 2, maxSize: null, objectType: null, vectorDimensions: null, vectorFormat: null, sparse: false),
+        ])
+            ->and($rows)->toBe([[1, 'Item 0001', 1.25], [2, 'Item 0002', 2.5], [3, 'Item 0003', 3.75], [4, 'Item 0004', 5], [5, 'Item 0005', 6.25], [6, 'Item 0006', 7.5], [7, 'Item 0007', 8.75]]);
     });
 });

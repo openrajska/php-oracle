@@ -2,7 +2,57 @@
 
 declare(strict_types = 1);
 
+use Pest\Expectation;
 use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Statement\Execution;
+
+/**
+ * A standalone Connection to the test's schema, closed after the test.
+ * Named arguments override config fields: `connect(callTimeout: 0.5)`.
+ */
+function connect(mixed ...$fields): Connection
+{
+    return test()->connect(...$fields);
+}
+
+/**
+ * A standalone Driver Session to the test's schema, closed after the test,
+ * for the Driver contract's tests. Named arguments override config fields:
+ * `session(statementCacheSize: 0)`.
+ */
+function session(mixed ...$fields): Session
+{
+    return test()->session(...$fields);
+}
+
+/**
+ * The value of each named OUT bind of an Execution:
+ * `expect($execution)->toHaveOutValues(['total' => 42])`.
+ */
+expect()->extend('toHaveOutValues', function (array $values): Expectation {
+    /** @var Expectation<mixed> $this */
+    $execution = $this->value;
+    assert($execution instanceof Execution);
+    foreach ($values as $name => $value) {
+        expect($execution->out((string) $name)->value())->toBe($value, "OUT bind '$name'");
+    }
+
+    return $this;
+});
+
+/**
+ * How many rows a table holds as another Session sees it, committed rows
+ * only: `expect('orders')->toHaveRowCount(3)`.
+ */
+expect()->extend('toHaveRowCount', function (int $count): Expectation {
+    /** @var Expectation<mixed> $this */
+    $table = $this->value;
+    assert(is_string($table));
+    expect(otherSession()->select("select count(*) from $table")->value())->toBe($count, "Rows committed in $table");
+
+    return $this;
+});
 
 /**
  * The Connection the running test creates and seeds its objects through.
@@ -34,16 +84,6 @@ function locked(string $table, int $id): bool
 function kill(int $sid, bool $immediate = true): void
 {
     test()->kill($sid, $immediate);
-}
-
-/**
- * The Round trips the Session with this SID made while $action ran.
- *
- * @param callable(): mixed $action
- */
-function roundTrips(int $sid, callable $action): int
-{
-    return test()->roundTrips($sid, $action);
 }
 
 /**

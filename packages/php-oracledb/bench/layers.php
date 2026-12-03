@@ -37,7 +37,7 @@ $config = $x->config();
 $pool = [
     'dsn' => $x->dsn, 'user' => $x->user, 'password' => $x->password, 'proxyUser' => null, 'walletLocation' => null,
     'walletPassword' => null, 'configDir' => null, 'connectTimeout' => 20_000, 'drcpConnectionClass' => null,
-    'maxConnections' => 16, 'acquireTimeout' => 5_000, 'statementCacheSize' => 20, 'standalone' => false,
+    'maxConnections' => 16, 'acquireTimeout' => 5_000, 'pingInterval' => 60_000, 'statementCacheSize' => 20, 'standalone' => false,
 ];
 $session = ['tracing' => ['module' => null, 'action' => null, 'clientIdentifier' => null, 'clientInfo' => null], 'callTimeout' => null];
 $nativeOptions = static fn (array $values = []): array => [

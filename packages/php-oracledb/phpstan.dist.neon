@@ -12,3 +12,10 @@ parameters:
           path: tests/Pest.php
     scanFiles:
         - stubs/oracledb.stub.php
+    stubFiles:
+        - stubs/pest.stub.php
+        # The Pest classes stubs/pest.stub.php names: stub validation sees only stub files, and skips those in vendor/.
+        - vendor/pestphp/pest/src/Mixins/Expectation.php
+        - vendor/pestphp/pest/src/Expectations/OppositeExpectation.php
+        - vendor/pestphp/pest/src/Expectations/EachExpectation.php
+        - vendor/pestphp/pest-plugin-arch/src/PendingArchExpectation.php

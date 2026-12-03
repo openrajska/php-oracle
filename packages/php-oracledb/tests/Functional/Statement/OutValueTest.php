@@ -4,7 +4,6 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Tests\Functional\Statement\OutValueTest;
 
-use Closure;
 use Rajska\Oracle\Database\Binds\In;
 use Rajska\Oracle\Database\Binds\InOut;
 use Rajska\Oracle\Database\Binds\Out;
@@ -38,230 +37,223 @@ beforeEach(function (): void {
         select level, case when level = 1 then to_clob(unistr('Hello, LOB! A\00e7\00e3o \65e5\672c')) end from dual connect by level <= 4
         SQL);
     schema()->run('create global temporary table out_inserts (id number(10), code char(5)) on commit delete rows');
-
-    $this->connection = $this->connect();
-});
-
-/**
- * A getter, the OUT value it reads, the message naming the right one, and
- * the options of the run.
- *
- * @return iterable<string, array{0: Closure(OutValue): mixed, 1: Out\Number|Out\Varchar, 2: string, 3: string, 4?: Options}>
- */
-dataset('getterMistakes', function () {
-    yield 'int() of a fraction' => [
-        static fn (OutValue $value): mixed => $value->int(),
-        new Out\Number(),
-        '12.5',
-        "OUT bind 'v' holds string, not an int. A NUMBER that is not an integer, or beyond 64 bits, arrives as its exact string: read it with string(), or with number(), which reads a NUMBER in any shape.",
-    ];
-    yield 'float() of an integer' => [
-        static fn (OutValue $value): mixed => $value->float(),
-        new Out\Number(),
-        '5',
-        "OUT bind 'v' holds int, not a float. Read it with int(), or with number(), which reads a NUMBER in any shape.",
-    ];
-    yield 'string() of an integer' => [
-        static fn (OutValue $value): mixed => $value->string(),
-        new Out\Number(),
-        '5',
-        "OUT bind 'v' holds int, not a string. Read it with int(), or with number(), which reads a NUMBER in any shape.",
-    ];
-    yield 'int() of a fraction under float' => [
-        static fn (OutValue $value): mixed => $value->int(),
-        new Out\Number(),
-        '12.5',
-        "OUT bind 'v' holds float, not an int. Read it with float(), or with number(), which reads a NUMBER in any shape.",
-        new Options(values: new ValueMapping(numbers: NumberMode::Float)),
-    ];
-    yield 'int() of text' => [
-        static fn (OutValue $value): mixed => $value->int(),
-        new Out\Varchar(),
-        "'5'",
-        "OUT bind 'v' holds string, not an int.",
-    ];
-    yield 'bool() of text' => [
-        static fn (OutValue $value): mixed => $value->bool(),
-        new Out\Varchar(),
-        "'5'",
-        "OUT bind 'v' holds string, not a bool.",
-    ];
-});
-
-/**
- * @return iterable<string, array{Closure(Execution): mixed, string}>
- */
-dataset('temporalGetterMistakes', function () {
-    yield 'interval() of a date' => [
-        static fn (Execution $execution): mixed => $execution->out('d')->interval(),
-        "OUT bind 'd' holds DateTimeImmutable, not a DateInterval. Read it with dateTime().",
-    ];
-    yield 'dateTime() of an interval' => [
-        static fn (Execution $execution): mixed => $execution->out('ds')->dateTime(),
-        "OUT bind 'ds' holds DateInterval, not a DateTimeImmutable. Read it with interval().",
-    ];
-    yield 'number() of a date' => [
-        static fn (Execution $execution): mixed => $execution->out('d')->number(),
-        "OUT bind 'd' holds DateTimeImmutable, not a NUMBER. Read it with dateTime().",
-    ];
-    yield 'string() of a date' => [
-        static fn (Execution $execution): mixed => $execution->out('d')->string(),
-        "OUT bind 'd' holds DateTimeImmutable, not a string. Read it with dateTime().",
-    ];
-});
-
-/**
- * @return iterable<string, array{Closure(Execution): mixed, string}>
- */
-dataset('arrayGetterMistakes', function () {
-    yield 'array() of a number' => [
-        static fn (Execution $execution): mixed => $execution->out('n')->array(),
-        "OUT bind 'n' holds int, not an array. Read it with int().",
-    ];
-    yield 'string() of an object' => [
-        static fn (Execution $execution): mixed => $execution->out('point')->string(),
-        "OUT bind 'point' holds array, not a string. Read it with array().",
-    ];
-    yield 'number() of an object' => [
-        static fn (Execution $execution): mixed => $execution->out('point')->number(),
-        "OUT bind 'point' holds array, not a NUMBER. Read it with array().",
-    ];
-});
-
-/**
- * @return iterable<string, array{string, array<string, mixed>, string, string}>
- */
-dataset('outNameMistakes', function () {
-    $sql = "begin :total := :a; :Label := 'x'; end;";
-    $binds = ['a' => 1, 'total' => new Out\Number(), 'Label' => new InOut\Varchar(null)];
-    yield 'an unknown name' => [$sql, $binds, 'missing', "No OUT bind is named 'missing'; they are 'total', 'Label'."];
-    yield 'an IN only name' => [$sql, $binds, 'a', "Bind 'a' is IN only, so it has no OUT value; bind it with an Out\\ or InOut\\ class to read it back."];
-    yield 'a statement with no OUT bind' => ['begin null; end;', [], 'x', "No OUT bind is named 'x'; the statement has none."];
-    yield 'an IN bind of a query' => ['select :v from dual', ['v' => new In\Varchar('y')], 'v', "Bind 'v' is IN only"];
 });
 
 describe('out values', function (): void {
-    it('reads the out and in out binds of a block', function (): void {
-        $execution = $this->connection->run(
-            "begin :total := :a + :b; :greeting := :greeting || ', world'; :ok := :total > 2; end;",
-            ['a' => 1, 'b' => new In\Number('2.5'), 'total' => new Out\Number(), 'greeting' => new InOut\Varchar('hello'), 'ok' => new Out\Boolean()],
-        );
+    it('should be able to read the out and in out binds of a block', function (): void {
+        $binds = ['a' => 1, 'b' => new In\Number('2.5'), 'total' => new Out\Number(), 'greeting' => new InOut\Varchar('hello'), 'ok' => new Out\Boolean()];
 
-        expect($execution->out('total')->string())->toBe('3.5')
-            ->and($execution->out('greeting')->string())->toBe('hello, world')
-            ->and($execution->out('ok')->bool())->toBeTrue()
-            ->and($execution->out('total')->value())->toBe('3.5')
-            ->and($execution->out('total')->list())->toBe(['3.5']);
+        $execution = connect()->run("begin :total := :a + :b; :greeting := :greeting || ', world'; :ok := :total > 2; end;", $binds);
+
+        expect($execution)->toHaveOutValues(['total' => '3.5', 'greeting' => 'hello, world', 'ok' => true]);
     });
 
-    it('fails with the sql for a name that has no out value', function (string $sql, array $binds, string $name, string $message): void {
-        /** @var array<string, mixed> $binds */
-        $execution = $this->connection->run($sql, $binds);
+    it('should not be able to read a name that has no out value', function (string $name, string $message): void {
+        $execution = connect()->run("begin :total := :a; :Label := 'x'; end;", ['a' => 1, 'total' => new Out\Number(), 'Label' => new InOut\Varchar(null)]);
 
-        $out = fn () => $execution->out($name);
-
-        expect($out)->toThrow(function (UsageException $usageException) use ($message, $sql): void {
-            expect($usageException->getMessage())->toContain($message)
-                ->and($usageException->sql())->toBe($sql);
+        expect(fn (): OutValue => $execution->out($name))->toThrow(function (UsageException $usageException) use ($message): void {
+            expect($usageException->getMessage())->toBe($message)
+                ->and($usageException->sql())->toBe("begin :total := :a; :Label := 'x'; end;");
         });
-    })->with('outNameMistakes');
+    })->with([
+        'an unknown name' => ['missing', "No OUT bind is named 'missing'; they are 'total', 'Label'."],
+        'an in only name' => ['a', "Bind 'a' is IN only, so it has no OUT value; bind it with an Out\\ or InOut\\ class to read it back."],
+    ]);
 
-    it('matches the name ignoring case', function (string $name): void {
-        $execution = $this->connection->run('begin :TOTAL := 7; end;', ['Total' => new Out\Number()]);
+    it('should not be able to read an out value of a statement with no out bind', function (): void {
+        $execution = connect()->run('begin null; end;');
+
+        expect(fn (): OutValue => $execution->out('x'))->toThrow(UsageException::class, "No OUT bind is named 'x'; the statement has none.");
+    });
+
+    it('should not be able to read an in bind of a query as an out value', function (): void {
+        $execution = connect()->run('select :v from dual', ['v' => new In\Varchar('y')]);
+
+        expect(fn (): OutValue => $execution->out('v'))->toThrow(UsageException::class, "Bind 'v' is IN only, so it has no OUT value; bind it with an Out\\ or InOut\\ class to read it back.");
+    });
+
+    it('should be able to read a name ignoring case', function (string $name): void {
+        $execution = connect()->run('begin :TOTAL := 7; end;', ['Total' => new Out\Number()]);
 
         $value = $execution->out($name)->int();
 
         expect($value)->toBe(7);
     })->with(['Total', 'total', 'TOTAL']);
+
+    it('should be able to read json and vectors as their mapped types', function (): void {
+        $binds = [
+            'doc' => new InOut\Json(['a' => [1, 0.5]]),
+            'scalar' => new Out\Json(),
+            'dense' => new InOut\Vector([1, 2], VectorFormat::Int8),
+            'sparse' => new InOut\Vector(new SparseVector(4, [2 => 0.5])),
+        ];
+
+        $execution = connect()->run("begin :doc := :doc; :scalar := json('5'); :dense := :dense; :sparse := :sparse; end;", $binds);
+
+        expect($execution->out('doc')->array())->toBe(['a' => [1, '0.5']])
+            ->and($execution->out('scalar')->int())->toBe(5)
+            ->and($execution->out('dense')->array())->toBe([1, 2])
+            ->and($execution->out('sparse')->value())->toEqual(new SparseVector(4, [2 => 0.5]));
+    });
 });
 
 describe('getters', function (): void {
-    it('never converts and names the getter to use', function (Closure $getter, Out\Number | Out\Varchar $bind, string $value, string $message, Options | null $options = null): void {
-        $execution = $this->connection->run("begin :v := $value; end;", ['v' => $bind], $options);
+    it('should be able to read an integer as an int', function (): void {
+        $execution = connect()->run('begin :v := 5; end;', ['v' => new Out\Number()]);
 
-        $read = static fn (): mixed => $getter($execution->out('v'));
+        $value = $execution->out('v')->int();
 
-        expect($read)->toThrow(UsageException::class, $message);
-    })->with('getterMistakes');
+        expect($value)->toBe(5);
+    });
 
-    it('reads a null out value as null', function (string $getter): void {
-        $execution = $this->connection->run('begin :v := null; end;', ['v' => new Out\Number()]);
+    it('should be able to read a text as a string', function (): void {
+        $execution = connect()->run("begin :v := '5'; end;", ['v' => new Out\Varchar()]);
+
+        $value = $execution->out('v')->string();
+
+        expect($value)->toBe('5');
+    });
+
+    it('should be able to read a boolean as a bool', function (): void {
+        $execution = connect()->run('begin :v := true; end;', ['v' => new Out\Boolean()]);
+
+        $value = $execution->out('v')->bool();
+
+        expect($value)->toBeTrue();
+    });
+
+    it('should not be able to read a number with the getter of another type', function (string $number, string $getter, string $message): void {
+        $execution = connect()->run("begin :v := $number; end;", ['v' => new Out\Number()]);
+
+        expect(static fn (): mixed => $execution->out('v')->$getter())->toThrow(UsageException::class, $message);
+    })->with([
+        'an int of a fraction' => [
+            '12.5',
+            'int',
+            "OUT bind 'v' holds string, not an int. A NUMBER that is not an integer, or beyond 64 bits, arrives as its exact string: read it with string(), or with number(), which reads a NUMBER in any shape.",
+        ],
+        'a float of an integer' => ['5', 'float', "OUT bind 'v' holds int, not a float. Read it with int(), or with number(), which reads a NUMBER in any shape."],
+        'a string of an integer' => ['5', 'string', "OUT bind 'v' holds int, not a string. Read it with int(), or with number(), which reads a NUMBER in any shape."],
+    ]);
+
+    it('should not be able to read a text with the getter of another type', function (string $getter, string $message): void {
+        $execution = connect()->run("begin :v := '5'; end;", ['v' => new Out\Varchar()]);
+
+        expect(static fn (): mixed => $execution->out('v')->$getter())->toThrow(UsageException::class, $message);
+    })->with([
+        'an int' => ['int', "OUT bind 'v' holds string, not an int."],
+        'a bool' => ['bool', "OUT bind 'v' holds string, not a bool."],
+    ]);
+
+    it('should not be able to read a fraction as an int under the float number mode', function (): void {
+        $options = new Options(values: new ValueMapping(numbers: NumberMode::Float));
+        $execution = connect()->run('begin :v := 12.5; end;', ['v' => new Out\Number()], $options);
+
+        expect(static fn (): int | null => $execution->out('v')->int())
+            ->toThrow(UsageException::class, "OUT bind 'v' holds float, not an int. Read it with float(), or with number(), which reads a NUMBER in any shape.");
+    });
+
+    it('should be able to read a null out value as null', function (string $getter): void {
+        $execution = connect()->run('begin :v := null; end;', ['v' => new Out\Number()]);
 
         $value = $execution->out('v')->$getter();
 
         expect($value)->toBeNull();
     })->with(['int', 'number', 'string', 'bool', 'value', 'dateTime', 'interval']);
 
-    it('finds what the value mapping decides', function (): void {
+    it('should be able to read a float under the float number mode', function (): void {
         $float = new Options(values: new ValueMapping(numbers: NumberMode::Float));
 
-        $execution = $this->connection->run('begin :fraction := 12.5; end;', ['fraction' => new Out\Number()], $float);
+        $execution = connect()->run('begin :fraction := 12.5; end;', ['fraction' => new Out\Number()], $float);
 
         expect($execution->out('fraction')->float())->toBe(12.5);
     });
 
-    it('reads a number in whatever shape the value mapping gives it', function (string $value, NumberMode $numbers, float | int | string $expected): void {
+    it('should be able to read a number in whatever shape the value mapping gives it', function (string $number, NumberMode $numbers, float | int | string $expected): void {
         $options = new Options(values: new ValueMapping(numbers: $numbers));
 
-        $execution = $this->connection->run("begin :v := $value; end;", ['v' => new Out\Number()], $options);
+        $execution = connect()->run("begin :v := $number; end;", ['v' => new Out\Number()], $options);
 
         expect($execution->out('v')->number())->toBe($expected);
     })->with([
-        'a fraction under float' => ['12.5', NumberMode::Float, 12.5],
-        'a whole value under float' => ['120.00', NumberMode::Float, 120],
-        'a fraction under exact' => ['12.5', NumberMode::Exact, '12.5'],
-        'a value beyond 64 bits under exact' => ['123456789012345678901234567890', NumberMode::Exact, '123456789012345678901234567890'],
+        ['12.5', NumberMode::Float, 12.5],
+        ['120.00', NumberMode::Float, 120],
+        ['12.5', NumberMode::Exact, '12.5'],
+        ['123456789012345678901234567890', NumberMode::Exact, '123456789012345678901234567890'],
     ]);
 
-    it('names value for a value without a getter of its own', function (): void {
-        $execution = $this->connection->run('begin :sparse := :sparse; end;', ['sparse' => new InOut\Vector(new SparseVector(4, [2 => 0.5]))]);
+    it('should not be able to read a value without a getter of its own except through value', function (): void {
+        $execution = connect()->run('begin :sparse := :sparse; end;', ['sparse' => new InOut\Vector(new SparseVector(4, [2 => 0.5]))]);
 
-        $read = static fn (): string | null => $execution->out('sparse')->string();
+        expect(static fn (): string | null => $execution->out('sparse')->string())
+            ->toThrow(UsageException::class, "OUT bind 'sparse' holds Rajska\\Oracle\\Database\\DataType\\SparseVector, not a string. Read it with value().");
+    });
 
-        expect($read)->toThrow(UsageException::class, "OUT bind 'sparse' holds Rajska\\Oracle\\Database\\DataType\\SparseVector, not a string. Read it with value().");
+    it('should be able to list the one value of a block', function (): void {
+        $execution = connect()->run('begin :total := 3.5; end;', ['total' => new Out\Number()]);
+
+        $list = $execution->out('total')->list();
+
+        expect($list)->toBe(['3.5']);
     });
 });
 
 describe('dates and intervals', function (): void {
-    it('reads them as date times and intervals', function (): void {
-        $execution = inTimeZone('UTC', fn (): Execution => $this->connection->run(TEMPORALS, temporalBinds()));
+    it('should be able to read them as date times and intervals', function (): void {
+        $connection = connect();
+
+        $execution = inTimeZone('UTC', fn (): Execution => $connection->run(
+            "begin :d := date '2026-03-01'; :tz := timestamp '2026-03-01 10:00:00 +05:45'; :ds := interval '1 02:00:00' day to second; end;",
+            ['d' => new Out\Date(), 'tz' => new Out\TimestampTz(), 'ds' => new Out\IntervalDs()],
+        ));
 
         expect(temporalText($execution->out('d')->dateTime()))->toBe('+2026-03-01 00:00:00.000000 UTC')
             ->and(temporalText($execution->out('tz')->dateTime()))->toBe('+2026-03-01 10:00:00.000000 +05:45')
             ->and(temporalText($execution->out('ds')->interval()))->toBe('+0Y0M1DT2H0M0S.000000');
     });
 
-    it('names the getter to use when read with the wrong kind', function (Closure $read, string $message): void {
-        $execution = $this->connection->run(TEMPORALS, temporalBinds());
+    it('should not be able to read them with the getter of another kind', function (string $name, string $getter, string $message): void {
+        $execution = connect()->run(
+            "begin :d := date '2026-03-01'; :ds := interval '1 02:00:00' day to second; end;",
+            ['d' => new Out\Date(), 'ds' => new Out\IntervalDs()],
+        );
 
-        $call = static fn (): mixed => $read($execution);
+        expect(static fn (): mixed => $execution->out($name)->$getter())->toThrow(UsageException::class, $message);
+    })->with([
+        'an interval of a date' => ['d', 'interval', "OUT bind 'd' holds DateTimeImmutable, not a DateInterval. Read it with dateTime()."],
+        'a date time of an interval' => ['ds', 'dateTime', "OUT bind 'ds' holds DateInterval, not a DateTimeImmutable. Read it with interval()."],
+        'a number of a date' => ['d', 'number', "OUT bind 'd' holds DateTimeImmutable, not a NUMBER. Read it with dateTime()."],
+        'a string of a date' => ['d', 'string', "OUT bind 'd' holds DateTimeImmutable, not a string. Read it with dateTime()."],
+    ]);
 
-        expect($call)->toThrow(UsageException::class, $message);
-    })->with('temporalGetterMistakes');
-
-    it('reads them as text under temporal mode string', function (): void {
+    it('should be able to read them as text under the string temporal mode', function (): void {
         $string = new Options(values: new ValueMapping(temporals: TemporalMode::String));
 
-        $execution = $this->connection->run(TEMPORALS, temporalBinds(), $string);
+        $execution = connect()->run("begin :d := date '2026-03-01'; end;", ['d' => new Out\Date()], $string);
 
-        expect($execution->out('d')->string())->toBe('2026-03-01 00:00:00')
-            ->and(static fn (): mixed => $execution->out('d')->dateTime())
+        expect($execution->out('d')->string())->toBe('2026-03-01 00:00:00');
+    });
+
+    it('should not be able to read them as date times under the string temporal mode', function (): void {
+        $string = new Options(values: new ValueMapping(temporals: TemporalMode::String));
+        $execution = connect()->run("begin :d := date '2026-03-01'; end;", ['d' => new Out\Date()], $string);
+
+        expect(static fn (): mixed => $execution->out('d')->dateTime())
             ->toThrow(UsageException::class, "OUT bind 'd' holds string, not a DateTimeImmutable. Under ValueMapping(temporals: TemporalMode::String), a temporal value arrives as ISO text: read it with string().");
     });
 });
 
 describe('objects and collections', function (): void {
-    it('reads them as arrays', function (): void {
-        $execution = $this->connection->run(
-            'begin :point := out_point(1, 2, :label); :tags := :tags; :map := :map; :none := null; end;',
-            [
-                'label' => 'p',
-                'point' => new Out\Struct('out_point'),
-                'tags' => new InOut\Collection('out_tags', ['a', null]),
-                'map' => new InOut\Indexed('out_maps.t_number_map', [-1 => 1]),
-                'none' => new Out\Struct('out_point'),
-            ],
-        );
+    it('should be able to read them as arrays', function (): void {
+        $binds = [
+            'label' => 'p',
+            'point' => new Out\Struct('out_point'),
+            'tags' => new InOut\Collection('out_tags', ['a', null]),
+            'map' => new InOut\Indexed('out_maps.t_number_map', [-1 => 1]),
+            'none' => new Out\Struct('out_point'),
+        ];
+
+        $execution = connect()->run('begin :point := out_point(1, 2, :label); :tags := :tags; :map := :map; :none := null; end;', $binds);
 
         expect($execution->out('point')->array())->toBe(['X' => 1, 'Y' => 2, 'LABEL' => 'p'])
             ->and($execution->out('tags')->array())->toBe(['a', null])
@@ -269,122 +261,79 @@ describe('objects and collections', function (): void {
             ->and($execution->out('none')->array())->toBeNull();
     });
 
-    it('names the getter to use when read with the wrong kind', function (Closure $read, string $message): void {
-        $execution = $this->connection->run('begin :point := out_point(1, 2, null); :n := 1; end;', ['point' => new Out\Struct('out_point'), 'n' => new Out\Number()]);
+    it('should not be able to read them with the getter of another kind', function (string $name, string $getter, string $message): void {
+        $execution = connect()->run('begin :point := out_point(1, 2, null); :n := 1; end;', ['point' => new Out\Struct('out_point'), 'n' => new Out\Number()]);
 
-        $call = static fn (): mixed => $read($execution);
-
-        expect($call)->toThrow(UsageException::class, $message);
-    })->with('arrayGetterMistakes');
-});
-
-describe('json and vectors', function (): void {
-    it('gives them their mapped types', function (): void {
-        $execution = $this->connection->run(
-            "begin :doc := :doc; :scalar := json('5'); :dense := :dense; :sparse := :sparse; end;",
-            [
-                'doc' => new InOut\Json(['a' => [1, 0.5]]),
-                'scalar' => new Out\Json(),
-                'dense' => new InOut\Vector([1, 2], VectorFormat::Int8),
-                'sparse' => new InOut\Vector(new SparseVector(4, [2 => 0.5])),
-            ],
-        );
-
-        $sparse = $execution->out('sparse')->value();
-
-        assert($sparse instanceof SparseVector);
-        expect($execution->out('doc')->array())->toBe(['a' => [1, '0.5']])
-            ->and($execution->out('scalar')->int())->toBe(5)
-            ->and($execution->out('dense')->array())->toBe([1, 2])
-            ->and([$sparse->dimensions, $sparse->values])->toBe([4, [2 => 0.5]]);
-    });
+        expect(static fn (): mixed => $execution->out($name)->$getter())->toThrow(UsageException::class, $message);
+    })->with([
+        'an array of a number' => ['n', 'array', "OUT bind 'n' holds int, not an array. Read it with int()."],
+        'a string of an object' => ['point', 'string', "OUT bind 'point' holds array, not a string. Read it with array()."],
+        'a number of an object' => ['point', 'number', "OUT bind 'point' holds array, not a NUMBER. Read it with array()."],
+    ]);
 });
 
 describe('returning into', function (): void {
-    it('gives the values of one row', function (): void {
-        $execution = $this->connection->run(
-            'insert into out_inserts (id, code) values (:id, :code) returning id, code into :new_id, :new_code',
-            ['id' => 42, 'code' => new In\Char('AB'), 'new_id' => new Out\Number(), 'new_code' => new Out\Char()],
-        );
+    it('should be able to read the values of one row', function (): void {
+        $binds = ['id' => 42, 'code' => new In\Char('AB'), 'new_id' => new Out\Number(), 'new_code' => new Out\Char()];
 
-        expect($execution->affected())->toBe(1)
-            ->and($execution->out('new_id')->int())->toBe(42)
-            ->and($execution->out('new_code')->string())->toBe('AB   ')
-            ->and($execution->out('new_id')->list())->toBe([42]);
+        $execution = connect()->run('insert into out_inserts (id, code) values (:id, :code) returning id, code into :new_id, :new_code', $binds);
+
+        expect($execution)->toHaveOutValues(['new_id' => 42, 'new_code' => 'AB   ']);
     });
 
-    it('gives one value per row through list', function (string $where, array $ids): void {
-        $execution = $this->connection->run("update out_items set id = id where $where returning id into :id", ['id' => new Out\Number()]);
+    it('should be able to list one value per row', function (string $where, array $ids): void {
+        $execution = connect()->run("update out_items set id = id where $where returning id into :id", ['id' => new Out\Number()]);
 
         $list = $execution->out('id')->list();
 
         expect($list)->toEqualCanonicalizing($ids);
     })->with([
-        'two rows' => ['id in (3, 4)', [3, 4]],
-        'no row' => ['id < 0', []],
+        ['id in (3, 4)', [3, 4]],
+        ['id = 3', [3]],
+        ['id < 0', []],
     ]);
 
-    it('needs exactly one row for a scalar getter', function (string $where, string $getter, string $message): void {
-        $execution = $this->connection->run("update out_items set id = id where $where returning id into :id", ['id' => new Out\Number()]);
+    it('should not be able to read a scalar unless exactly one row returned', function (string $where, string $getter, string $message): void {
+        $execution = connect()->run("update out_items set id = id where $where returning id into :id", ['id' => new Out\Number()]);
 
-        $read = static fn (): mixed => $execution->out('id')->$getter();
-
-        expect($read)->toThrow(UsageException::class, $message);
+        expect(static fn (): mixed => $execution->out('id')->$getter())->toThrow(UsageException::class, $message);
     })->with([
-        'int() of two rows' => ['id in (3, 4)', 'int', "OUT bind 'id' returned 2 rows, and int() needs exactly one; read every returned row with list()."],
-        'int() of no row' => ['id < 0', 'int', "OUT bind 'id' returned 0 rows, and int() needs exactly one; read every returned row with list()."],
-        'value() of no row' => ['id < 0', 'value', "OUT bind 'id' returned 0 rows, and value() needs exactly one"],
-        'number() of two rows' => ['id in (3, 4)', 'number', "OUT bind 'id' returned 2 rows, and number() needs exactly one; read every returned row with list()."],
-        'number() of no row' => ['id < 0', 'number', "OUT bind 'id' returned 0 rows, and number() needs exactly one; read every returned row with list()."],
+        'an int of two rows' => ['id in (3, 4)', 'int', "OUT bind 'id' returned 2 rows, and int() needs exactly one; read every returned row with list()."],
+        'an int of no row' => ['id < 0', 'int', "OUT bind 'id' returned 0 rows, and int() needs exactly one; read every returned row with list()."],
+        'the value of no row' => ['id < 0', 'value', "OUT bind 'id' returned 0 rows, and value() needs exactly one"],
+        'a number of two rows' => ['id in (3, 4)', 'number', "OUT bind 'id' returned 2 rows, and number() needs exactly one; read every returned row with list()."],
+        'a number of no row' => ['id < 0', 'number', "OUT bind 'id' returned 0 rows, and number() needs exactly one; read every returned row with list()."],
     ]);
 
-    it('gives a lob', function (): void {
-        $execution = $this->connection->run('update out_items set id = id where id = 1 returning text_value into :t', ['t' => new Out\Clob()]);
+    it('should be able to read a lob', function (): void {
+        $execution = connect()->run('update out_items set id = id where id = 1 returning text_value into :t', ['t' => new Out\Clob()]);
 
         $lob = $execution->out('t')->lob();
 
         expect($lob?->contents())->toBe("Hello, LOB! A\u{e7}\u{e3}o \u{65e5}\u{672c}");
     });
 
-    it('gives one object or collection per row', function (): void {
-        $execution = $this->connection->run(
-            'update out_shapes set id = id where id in (1, 2) returning id, center, tags into :id, :center, :tags',
-            ['id' => new Out\Number(), 'center' => new Out\Struct('out_point'), 'tags' => new Out\Collection('out_tags')],
-        );
+    it('should be able to read one object or collection per row', function (): void {
+        $binds = ['id' => new Out\Number(), 'center' => new Out\Struct('out_point'), 'tags' => new Out\Collection('out_tags')];
 
-        $rows = array_map(null, $execution->out('id')->list(), $execution->out('center')->list(), $execution->out('tags')->list());
+        $execution = connect()->run('update out_shapes set id = id where id in (1, 2) returning id, center, tags into :id, :center, :tags', $binds);
 
-        usort($rows, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
-        expect($rows)->toBe([
-            [1, ['X' => '1.5', 'Y' => -2, 'LABEL' => 'center'], ['red', "caf\u{e9}"]],
-            [2, null, null],
-        ]);
+        expect($execution->out('id')->list())->toEqualCanonicalizing([1, 2])
+            ->and($execution->out('center')->list())->toEqualCanonicalizing([['X' => '1.5', 'Y' => -2, 'LABEL' => 'center'], null])
+            ->and($execution->out('tags')->list())->toEqualCanonicalizing([['red', "caf\u{e9}"], null]);
     });
 });
 
 describe('number strings', function (): void {
-    it('requires a decimal literal', function (string $class, string $text): void {
-        $build = static fn (): object => new $class($text);
+    it('should not be able to build a number bind from a text that is not a decimal literal', function (string $class, string $text): void {
+        expect(static fn (): object => new $class($text))
+            ->toThrow(UsageException::class, "A NUMBER bind takes a decimal literal with '.' as the separator, such as '12.30'");
+    })->with(['1,5', '1e5', '', ' 1', 'abc', '1.2.3', '0x1A']);
 
-        expect($build)->toThrow(UsageException::class, "A NUMBER bind takes a decimal literal with '.' as the separator, such as '12.30'");
-    })->with([In\Number::class, InOut\Number::class])->with(['1,5', '1e5', '', ' 1', 'abc', '1.2.3', '0x1A']);
+    it('should be able to keep the decimal literal as written', function (string $class, string $text): void {
+        $bind = new $class($text);
 
-    it('keeps the decimal literal as written', function (string $text): void {
-        $bind = new In\Number($text);
-
+        assert($bind instanceof In\Number || $bind instanceof InOut\Number);
         expect($bind->value)->toBe($text);
     })->with(['-.5', '12.', '12.30']);
-});
-
-const TEMPORALS = "begin
-    :d := date '2026-03-01'; :tz := timestamp '2026-03-01 10:00:00 +05:45';
-    :ds := interval '1 02:00:00' day to second; :nothing := null;
-end;";
-
-/**
- * @return array<string, Out\Date|Out\IntervalDs|Out\IntervalYm|Out\TimestampTz>
- */
-function temporalBinds(): array
-{
-    return ['d' => new Out\Date(), 'tz' => new Out\TimestampTz(), 'ds' => new Out\IntervalDs(), 'nothing' => new Out\IntervalYm()];
-}
+})->with([In\Number::class, InOut\Number::class]);

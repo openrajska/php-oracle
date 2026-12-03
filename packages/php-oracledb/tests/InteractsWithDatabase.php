@@ -8,7 +8,6 @@ use Override;
 use Rajska\Oracle\Database\Connection;
 use Rajska\Oracle\Database\Exceptions\QueryException;
 use Rajska\Oracle\Database\Oracle;
-use RuntimeException;
 
 /**
  * What a test asks of the database besides the code under test: the
@@ -80,32 +79,5 @@ trait InteractsWithDatabase
         $serial = $this->otherSession()->select('select serial# from v$session where sid = :sid', ['sid' => $sid])->value();
         \assert(\is_int($serial));
         $this->otherSession()->run("alter system kill session '$sid,$serial'" . ($immediate ? ' immediate' : ''));
-    }
-
-    /**
-     * The Round trips the Session with this SID made while $action ran,
-     * read from V$SESSTAT by another Session: reading costs it nothing.
-     *
-     * @param callable(): mixed $action
-     */
-    public function roundTrips(int $sid, callable $action): int
-    {
-        $before = $this->roundTripsSoFar($sid);
-        $action();
-
-        return $this->roundTripsSoFar($sid) - $before;
-    }
-
-    private function roundTripsSoFar(int $sid): int
-    {
-        $count = $this->otherSession()->select(<<<'SQL_WRAP'
-        select s.value
-          from v$sesstat s
-          join v$statname n on n.statistic# = s.statistic#
-         where n.name = 'SQL*Net roundtrips to/from client'
-           and s.sid = :sid
-        SQL_WRAP, ['sid' => $sid])->value();
-
-        return \is_int($count) ? $count : throw new RuntimeException("No Session with SID $sid.");
     }
 }

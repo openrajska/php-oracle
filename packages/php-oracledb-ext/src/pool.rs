@@ -20,8 +20,8 @@
 //!   leaked.
 //! - The crate's `acquire()` waits forever at the ceiling (C13), so a timed
 //!   counting gate with `maxConnections` permits sits in front of it.
-//! - `min` and `increment` are 1 (C12); a Session idle for 60 s or more is
-//!   pinged on acquire and dropped if the ping fails.
+//! - `min` and `increment` are 1 (C12); a Session idle for `pingInterval`
+//!   or more is pinged on acquire and dropped if the ping fails.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,9 +30,6 @@ use std::time::{Duration, Instant};
 
 use crate::connect;
 use crate::error::{Error, Kind};
-
-/// The minimum idle time after which an acquired Session is pinged first.
-const PING_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Run on every new Session, before its first use: ORA-00001 would
 /// otherwise carry an ORA-03301 line with the row's values (spec #32,
@@ -56,6 +53,7 @@ pub struct PoolKey<S = String> {
     pub drcp_connection_class: Option<S>,
     pub max_connections: i64,
     pub acquire_timeout: i64,
+    pub ping_interval: i64,
     pub statement_cache_size: i64,
     pub standalone: bool,
     /// PHP's default time zone when the Pool was created
@@ -81,6 +79,7 @@ impl PoolKey<&str> {
             drcp_connection_class: owned(self.drcp_connection_class),
             max_connections: self.max_connections,
             acquire_timeout: self.acquire_timeout,
+            ping_interval: self.ping_interval,
             statement_cache_size: self.statement_cache_size,
             standalone: self.standalone,
             time_zone: self.time_zone.to_string(),
@@ -100,6 +99,7 @@ impl PoolKey<&str> {
             && same(self.drcp_connection_class, &key.drcp_connection_class)
             && self.max_connections == key.max_connections
             && self.acquire_timeout == key.acquire_timeout
+            && self.ping_interval == key.ping_interval
             && self.statement_cache_size == key.statement_cache_size
             && self.standalone == key.standalone
             && self.time_zone == key.time_zone
@@ -121,6 +121,7 @@ impl PoolKey {
             drcp_connection_class: self.drcp_connection_class.as_deref(),
             max_connections: self.max_connections,
             acquire_timeout: self.acquire_timeout,
+            ping_interval: self.ping_interval,
             statement_cache_size: self.statement_cache_size,
             standalone: self.standalone,
             time_zone: &self.time_zone,
@@ -143,6 +144,12 @@ impl PoolKey {
                     "'acquireTimeout' must not be negative.",
                 )
             })
+    }
+
+    fn ping_interval(&self) -> Result<Duration, Error> {
+        u64::try_from(self.ping_interval)
+            .map(Duration::from_millis)
+            .map_err(|_| Error::new(Kind::Configuration, "'pingInterval' must not be negative."))
     }
 
     fn statement_cache_size(&self) -> Result<usize, Error> {
@@ -205,7 +212,7 @@ impl PoolKey {
             .set_min_connections(1)
             .set_connection_increment(1)
             .set_max_connections(self.max_connections()?)
-            .set_ping_interval(Some(PING_INTERVAL))
+            .set_ping_interval(Some(self.ping_interval()?))
             .set_time_zone(&self.time_zone)
             .set_cclass(self.connection_class())
             .set_transport_connect_timeout(self.connect_timeout()?)
@@ -794,12 +801,17 @@ mod tests {
     //! of one process, and MSHUTDOWN. They need the database of the Core
     //! suite, with the same variables and defaults as its phpunit.xml.dist:
     //! ORACLE_CONNECT_STRING, ORACLE_ADMIN_USER and ORACLE_ADMIN_PASSWORD.
+    //!
+    //! They run under `cargo nextest run`, one process per test. A fork
+    //! copies every lock as it is, so under `cargo test` a lock another
+    //! test's thread holds at that moment (a lazy init in the crate, say)
+    //! would stay held forever in the child.
 
     use std::collections::HashSet;
     use std::io::{Read, Write};
     use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
     use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-    use std::sync::{Arc, Barrier, Mutex, MutexGuard};
+    use std::sync::{Arc, Barrier};
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -807,7 +819,7 @@ mod tests {
     use crate::connection::ConnState;
     use crate::error::Kind;
 
-    /// A key of its own per call, so no two tests share a Pool.
+    /// A key of its own per call, so each call gets a Pool of its own.
     fn key() -> PoolKey {
         static NEXT: AtomicI64 = AtomicI64::new(1);
         let env = |name, default: &str| std::env::var(name).unwrap_or_else(|_| default.to_string());
@@ -823,6 +835,7 @@ mod tests {
             drcp_connection_class: None,
             max_connections: 4,
             acquire_timeout: 5_000,
+            ping_interval: 60_000,
             statement_cache_size: 20,
             standalone: false,
             time_zone: "UTC".to_string(),
@@ -881,16 +894,6 @@ mod tests {
             thread::sleep(Duration::from_millis(50));
         }
         true
-    }
-
-    /// Runs the tests one at a time. A fork copies every lock as it is: a
-    /// lock another test's thread holds at that moment (a lazy init in the
-    /// crate, say) stays held forever in the child.
-    fn one_at_a_time() -> MutexGuard<'static, ()> {
-        static TESTS: Mutex<()> = Mutex::new(());
-        TESTS
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Runs `check` in a forked child and tells whether it returned true
@@ -963,7 +966,6 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_forked_child_forgets_the_inherited_pool_and_creates_its_own() {
-        let _one = one_at_a_time();
         let registry = registry(Duration::ZERO);
         let key = key();
         let inherited = registry.pool(&key.view()).unwrap();
@@ -994,11 +996,14 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_forked_child_freeing_an_inherited_pooled_connection_leaves_its_session_alone() {
-        let _one = one_at_a_time();
         let mut pool = Some(Arc::new(SharedPool::create(&key()).unwrap()));
         let lease = pool.as_ref().unwrap().acquire().unwrap();
 
-        assert_the_parent_keeps_its_session_when_a_child_frees_it(lease, || drop(pool.take()));
+        assert_the_parent_keeps_its_session_when_a_child_frees_it(
+            lease,
+            "fork_release_pooled",
+            || drop(pool.take()),
+        );
     }
 
     /// A forked child that frees the Standalone Connection it inherited
@@ -1006,10 +1011,13 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_forked_child_freeing_an_inherited_standalone_connection_leaves_its_session_alone() {
-        let _one = one_at_a_time();
         let lease = connect_standalone(&key()).unwrap();
 
-        assert_the_parent_keeps_its_session_when_a_child_frees_it(lease, || {});
+        assert_the_parent_keeps_its_session_when_a_child_frees_it(
+            lease,
+            "fork_release_standalone",
+            || {},
+        );
     }
 
     /// A forked child cannot use the Connection it inherited: the call fails
@@ -1018,7 +1026,6 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_forked_child_cannot_use_an_inherited_connection() {
-        let _one = one_at_a_time();
         let connection = ConnState::new(connect_standalone(&key()).unwrap(), None);
 
         assert!(in_child(|| {
@@ -1029,28 +1036,30 @@ mod tests {
         connection.with(|session| Ok(session.ping()?)).unwrap();
     }
 
-    /// The parent holds an uncommitted row and an open Cursor on `lease`,
-    /// then forks. The child frees what `frees_first` frees, then its copies
-    /// of the Cursor and the Connection, as PHP does when it ends. The
-    /// parent still reads the whole Cursor, and another Session sees the row
-    /// once the parent commits.
+    /// The parent holds an uncommitted row in `table` and an open Cursor on
+    /// `lease`, then forks. The child frees what `frees_first` frees, then
+    /// its copies of the Cursor and the Connection, as PHP does when it ends.
+    /// The parent still reads the whole Cursor, and another Session sees the
+    /// row once the parent commits. Each test passes a `table` of its own:
+    /// nextest runs them at once against the same database.
     #[cfg(unix)]
     fn assert_the_parent_keeps_its_session_when_a_child_frees_it(
         lease: Lease,
+        table: &str,
         frees_first: impl FnOnce(),
     ) {
         let other = connect_standalone(&key()).unwrap();
         other
             .session()
-            .execute("drop table if exists fork_release", &[])
+            .execute(&format!("drop table if exists {table}"), &[])
             .unwrap();
         other
             .session()
-            .execute("create table fork_release (n number)", &[])
+            .execute(&format!("create table {table} (n number)"), &[])
             .unwrap();
         let session = lease.session();
         session
-            .execute("insert into fork_release values (1)", &[])
+            .execute(&format!("insert into {table} values (1)"), &[])
             .unwrap();
         let rows = session
             .statement("select level from dual connect by level <= 10")
@@ -1079,14 +1088,14 @@ mod tests {
         connection.with(|session| Ok(session.commit()?)).unwrap();
         let committed: i64 = other
             .session()
-            .query_row("select count(*) from fork_release", &[])
+            .query_row(&format!("select count(*) from {table}"), &[])
             .unwrap()
             .get(0)
             .unwrap();
         assert_eq!(committed, 1);
         other
             .session()
-            .execute("drop table fork_release", &[])
+            .execute(&format!("drop table {table}"), &[])
             .unwrap();
     }
 
@@ -1094,7 +1103,6 @@ mod tests {
     /// under concurrent load to one Session per thread.
     #[test]
     fn threads_share_one_pool_and_never_a_session() {
-        let _one = one_at_a_time();
         const THREADS: usize = 4;
         let registry = registry(Duration::ZERO);
         let key = key();
@@ -1128,7 +1136,6 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn shutdown_closes_every_pool_and_joins_its_manager_thread() {
-        let _one = one_at_a_time();
         assert!(in_child(|| {
             let registry = registry(Duration::ZERO);
             let before = threads();
@@ -1148,7 +1155,6 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn shutdown_with_pools_on_a_silent_database_takes_about_one_connect_timeout() {
-        let _one = one_at_a_time();
         const POOLS: usize = 3;
         const CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
         let proxy = Proxy::start(&key().dsn);
@@ -1252,7 +1258,6 @@ mod tests {
     /// and a `connect()` with its key creates a new Pool.
     #[test]
     fn the_next_connect_closes_an_idle_pool_and_logs_off_its_sessions() {
-        let _one = one_at_a_time();
         let registry = registry(IDLE_TIMEOUT);
         let (idle, busy) = (key(), key());
         let idle_session = id(&registry.pool(&idle.view()).unwrap().acquire().unwrap());
@@ -1269,7 +1274,6 @@ mod tests {
     /// ago it connected.
     #[test]
     fn a_pool_with_a_session_on_loan_stays_open() {
-        let _one = one_at_a_time();
         let registry = registry(IDLE_TIMEOUT);
         let (held, other) = (key(), key());
         let lease = registry.pool(&held.view()).unwrap().acquire().unwrap();
@@ -1289,7 +1293,6 @@ mod tests {
     /// for another idle timeout after it ends.
     #[test]
     fn a_pool_stays_open_after_a_connection_held_past_the_idle_timeout() {
-        let _one = one_at_a_time();
         let registry = registry(IDLE_TIMEOUT);
         let (held, other) = (key(), key());
         let lease = registry.pool(&held.view()).unwrap().acquire().unwrap();
@@ -1306,7 +1309,6 @@ mod tests {
     /// `oracledb.pool_idle_timeout = 0` keeps every Pool.
     #[test]
     fn an_idle_timeout_of_zero_closes_no_pool() {
-        let _one = one_at_a_time();
         let registry = registry(Duration::ZERO);
         let (idle, other) = (key(), key());
         let idle_session = id(&registry.pool(&idle.view()).unwrap().acquire().unwrap());
@@ -1324,7 +1326,6 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn the_connect_that_closes_a_pool_on_a_silent_database_returns_at_once() {
-        let _one = one_at_a_time();
         const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
         let proxy = Proxy::start(&key().dsn);
         assert!(in_child(|| {
@@ -1354,7 +1355,6 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_forked_child_never_evicts_the_pool_it_inherited() {
-        let _one = one_at_a_time();
         let registry = registry(IDLE_TIMEOUT);
         let (inherited, other) = (key(), key());
         let parent_session = id(&registry.pool(&inherited.view()).unwrap().acquire().unwrap());
@@ -1375,7 +1375,6 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn shutdown_joins_the_thread_of_an_evicted_pool_still_closing() {
-        let _one = one_at_a_time();
         const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
         let proxy = Proxy::start(&key().dsn);
         assert!(in_child(|| {
@@ -1401,7 +1400,6 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn shutdown_leaks_a_pool_still_logging_off_a_discarded_session() {
-        let _one = one_at_a_time();
         const CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
         let proxy = Proxy::start(&key().dsn);
         assert!(in_child(|| {
@@ -1427,7 +1425,6 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn a_pool_that_cannot_close_is_logged_and_leaked() {
-        let _one = one_at_a_time();
         assert!(in_child(|| {
             let registry = registry(Duration::ZERO);
             let before = threads();
