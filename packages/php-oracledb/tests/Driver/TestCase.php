@@ -139,6 +139,22 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
+     * A decoded JSON value with its object keys sorted at every level: the
+     * server does not keep their order.
+     */
+    public static function sortedKeys(mixed $value): mixed
+    {
+        if (! \is_array($value)) {
+            return $value;
+        }
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return array_map(self::sortedKeys(...), $value);
+    }
+
+    /**
      * How many server cursors the Session holds open whose SQL contains
      * $marker, in any case: PL/SQL upper-cases the static SQL it opens.
      */
