@@ -8,6 +8,7 @@ use Override;
 use Rajska\Oracle\Database\Binds\In;
 use Rajska\Oracle\Database\Binds\InOut;
 use Rajska\Oracle\Database\Binds\Out;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor;
 use Rajska\Oracle\Database\Contracts\Driver\Locator;
 use Rajska\Oracle\Database\Contracts\Driver\Response;
 use Rajska\Oracle\Database\Exceptions\UsageException;
@@ -125,7 +126,7 @@ describe('lob binds', function (): void {
         $connection = session();
         [$out] = $connection->execute('begin :o := :i; end;', ['i' => new In\Clob('kept'), 'o' => new Out\Clob()], $this->options())->outValues()['o'];
         $cursor = $connection->execute('select :b as b from dual', ['b' => new In\Blob("\x01\x02")], $this->options())->cursor();
-        assert($cursor !== null);
+        assert($cursor instanceof Cursor);
         [$row] = $cursor->fetchBatch();
 
         $connection->execute('begin :n := 1; end;', ['n' => new Out\Number()], $this->options());

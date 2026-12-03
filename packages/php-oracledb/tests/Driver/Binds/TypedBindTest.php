@@ -47,21 +47,21 @@ describe('scalar binds', function (): void {
 
         expect($execution->outValues())->toBe($values);
     })->with([
-        ['varchar2', ['i' => new In\Varchar('héllo'), 'o' => new Out\Varchar(), 'io' => new InOut\Varchar('a')], ['o' => ['héllo'], 'io' => ['a']]],
+        ['varchar2', fn (): array => ['i' => new In\Varchar('héllo'), 'o' => new Out\Varchar(), 'io' => new InOut\Varchar('a')], ['o' => ['héllo'], 'io' => ['a']]],
         // An unconstrained CHAR parameter takes its length from the bind: the
         // largest buffer, 32767 bytes (16383 UTF-16 code units for NCHAR).
-        ['char', ['i' => new In\Char('AB'), 'o' => new Out\Char(), 'io' => new InOut\Char('x')], ['o' => [str_pad('AB', 32767)], 'io' => [str_pad('x', 32767)]]],
-        ['nvarchar2', ['i' => new In\NVarchar('çã日😀'), 'o' => new Out\NVarchar(), 'io' => new InOut\NVarchar('é')], ['o' => ['çã日😀'], 'io' => ['é']]],
-        ['nchar', ['i' => new In\NChar('ç日😀'), 'o' => new Out\NChar(), 'io' => new InOut\NChar('é')], ['o' => ['ç日😀' . str_repeat(' ', 16383 - 4)], 'io' => ['é' . str_repeat(' ', 16383 - 1)]]],
-        ['number', ['i' => new In\Number('12.30'), 'o' => new Out\Number(), 'io' => new InOut\Number(41)], ['o' => ['12.3'], 'io' => [41]]],
-        ['number', ['i' => new In\Number(0.1), 'o' => new Out\Number(), 'io' => new InOut\Number(0.5)], ['o' => ['0.1'], 'io' => ['0.5']]],
-        ['binary_float', ['i' => new In\BinaryFloat(0.1), 'o' => new Out\BinaryFloat(), 'io' => new InOut\BinaryFloat(1.5)], ['o' => [0.1], 'io' => [1.5]]],
-        ['binary_float', ['i' => new In\BinaryFloat(\INF), 'o' => new Out\BinaryFloat(), 'io' => new InOut\BinaryFloat(-\INF)], ['o' => [\INF], 'io' => [-\INF]]],
-        ['binary_double', ['i' => new In\BinaryDouble(0.1), 'o' => new Out\BinaryDouble(), 'io' => new InOut\BinaryDouble(2)], ['o' => [0.1], 'io' => [2.0]]],
-        ['binary_double', ['i' => new In\BinaryDouble(\INF), 'o' => new Out\BinaryDouble(), 'io' => new InOut\BinaryDouble(-\INF)], ['o' => [\INF], 'io' => [-\INF]]],
-        ['pls_integer', ['i' => new In\PlsInteger(-2147483648), 'o' => new Out\PlsInteger(), 'io' => new InOut\PlsInteger(41)], ['o' => [-2147483648], 'io' => [41]]],
-        ['boolean', ['i' => new In\Boolean(true), 'o' => new Out\Boolean(), 'io' => new InOut\Boolean(false)], ['o' => [true], 'io' => [false]]],
-        ['raw', ['i' => new In\Raw("\x00\xff\x80"), 'o' => new Out\Raw(), 'io' => new InOut\Raw("\x01")], ['o' => ["\x00\xff\x80"], 'io' => ["\x01"]]],
+        ['char', fn (): array => ['i' => new In\Char('AB'), 'o' => new Out\Char(), 'io' => new InOut\Char('x')], ['o' => [str_pad('AB', 32767)], 'io' => [str_pad('x', 32767)]]],
+        ['nvarchar2', fn (): array => ['i' => new In\NVarchar('çã日😀'), 'o' => new Out\NVarchar(), 'io' => new InOut\NVarchar('é')], ['o' => ['çã日😀'], 'io' => ['é']]],
+        ['nchar', fn (): array => ['i' => new In\NChar('ç日😀'), 'o' => new Out\NChar(), 'io' => new InOut\NChar('é')], ['o' => ['ç日😀' . str_repeat(' ', 16383 - 4)], 'io' => ['é' . str_repeat(' ', 16383 - 1)]]],
+        ['number', fn (): array => ['i' => new In\Number('12.30'), 'o' => new Out\Number(), 'io' => new InOut\Number(41)], ['o' => ['12.3'], 'io' => [41]]],
+        ['number', fn (): array => ['i' => new In\Number(0.1), 'o' => new Out\Number(), 'io' => new InOut\Number(0.5)], ['o' => ['0.1'], 'io' => ['0.5']]],
+        ['binary_float', fn (): array => ['i' => new In\BinaryFloat(0.1), 'o' => new Out\BinaryFloat(), 'io' => new InOut\BinaryFloat(1.5)], ['o' => [0.1], 'io' => [1.5]]],
+        ['binary_float', fn (): array => ['i' => new In\BinaryFloat(\INF), 'o' => new Out\BinaryFloat(), 'io' => new InOut\BinaryFloat(-\INF)], ['o' => [\INF], 'io' => [-\INF]]],
+        ['binary_double', fn (): array => ['i' => new In\BinaryDouble(0.1), 'o' => new Out\BinaryDouble(), 'io' => new InOut\BinaryDouble(2)], ['o' => [0.1], 'io' => [2.0]]],
+        ['binary_double', fn (): array => ['i' => new In\BinaryDouble(\INF), 'o' => new Out\BinaryDouble(), 'io' => new InOut\BinaryDouble(-\INF)], ['o' => [\INF], 'io' => [-\INF]]],
+        ['pls_integer', fn (): array => ['i' => new In\PlsInteger(-2147483648), 'o' => new Out\PlsInteger(), 'io' => new InOut\PlsInteger(41)], ['o' => [-2147483648], 'io' => [41]]],
+        ['boolean', fn (): array => ['i' => new In\Boolean(true), 'o' => new Out\Boolean(), 'io' => new InOut\Boolean(false)], ['o' => [true], 'io' => [false]]],
+        ['raw', fn (): array => ['i' => new In\Raw("\x00\xff\x80"), 'o' => new Out\Raw(), 'io' => new InOut\Raw("\x01")], ['o' => ["\x00\xff\x80"], 'io' => ["\x01"]]],
     ]);
 
     it('should be able to bind nan in, out and in out through its plsql type', function (string $plsql, array $binds): void {
@@ -83,8 +83,8 @@ describe('scalar binds', function (): void {
         expect($values['o'][0])->toBeNan()
             ->and($values['io'][0])->toBeNan();
     })->with([
-        ['binary_float', ['i' => new In\BinaryFloat(\NAN), 'o' => new Out\BinaryFloat(), 'io' => new InOut\BinaryFloat(\NAN)]],
-        ['binary_double', ['i' => new In\BinaryDouble(\NAN), 'o' => new Out\BinaryDouble(), 'io' => new InOut\BinaryDouble(\NAN)]],
+        ['binary_float', fn (): array => ['i' => new In\BinaryFloat(\NAN), 'o' => new Out\BinaryFloat(), 'io' => new InOut\BinaryFloat(\NAN)]],
+        ['binary_double', fn (): array => ['i' => new In\BinaryDouble(\NAN), 'o' => new Out\BinaryDouble(), 'io' => new InOut\BinaryDouble(\NAN)]],
     ]);
 
     it('should be able to bind null for each class', function (string $plsql, array $binds): void {
@@ -104,23 +104,23 @@ describe('scalar binds', function (): void {
 
         expect($execution->outValues())->toBe(['o' => [null], 'io' => [null]]);
     })->with([
-        ['varchar2', ['i' => new In\Varchar(null), 'o' => new Out\Varchar(), 'io' => new InOut\Varchar(null)]],
-        ['char', ['i' => new In\Char(null), 'o' => new Out\Char(), 'io' => new InOut\Char(null)]],
-        ['nvarchar2', ['i' => new In\NVarchar(null), 'o' => new Out\NVarchar(), 'io' => new InOut\NVarchar(null)]],
-        ['nchar', ['i' => new In\NChar(null), 'o' => new Out\NChar(), 'io' => new InOut\NChar(null)]],
-        ['number', ['i' => new In\Number(null), 'o' => new Out\Number(), 'io' => new InOut\Number(null)]],
-        ['binary_float', ['i' => new In\BinaryFloat(null), 'o' => new Out\BinaryFloat(), 'io' => new InOut\BinaryFloat(null)]],
-        ['binary_double', ['i' => new In\BinaryDouble(null), 'o' => new Out\BinaryDouble(), 'io' => new InOut\BinaryDouble(null)]],
-        ['pls_integer', ['i' => new In\PlsInteger(null), 'o' => new Out\PlsInteger(), 'io' => new InOut\PlsInteger(null)]],
-        ['boolean', ['i' => new In\Boolean(null), 'o' => new Out\Boolean(), 'io' => new InOut\Boolean(null)]],
-        ['raw', ['i' => new In\Raw(null), 'o' => new Out\Raw(), 'io' => new InOut\Raw(null)]],
-        ['rowid', ['i' => new In\Rowid(null), 'o' => new Out\Rowid(), 'io' => new InOut\Rowid(null)]],
-        ['date', ['i' => new In\Date(null), 'o' => new Out\Date(), 'io' => new InOut\Date(null)]],
-        ['timestamp', ['i' => new In\Timestamp(null), 'o' => new Out\Timestamp(), 'io' => new InOut\Timestamp(null)]],
-        ['timestamp with time zone', ['i' => new In\TimestampTz(null), 'o' => new Out\TimestampTz(), 'io' => new InOut\TimestampTz(null)]],
-        ['timestamp with local time zone', ['i' => new In\TimestampLtz(null), 'o' => new Out\TimestampLtz(), 'io' => new InOut\TimestampLtz(null)]],
-        ['interval day to second', ['i' => new In\IntervalDs(null), 'o' => new Out\IntervalDs(), 'io' => new InOut\IntervalDs(null)]],
-        ['interval year to month', ['i' => new In\IntervalYm(null), 'o' => new Out\IntervalYm(), 'io' => new InOut\IntervalYm(null)]],
+        ['varchar2', fn (): array => ['i' => new In\Varchar(null), 'o' => new Out\Varchar(), 'io' => new InOut\Varchar(null)]],
+        ['char', fn (): array => ['i' => new In\Char(null), 'o' => new Out\Char(), 'io' => new InOut\Char(null)]],
+        ['nvarchar2', fn (): array => ['i' => new In\NVarchar(null), 'o' => new Out\NVarchar(), 'io' => new InOut\NVarchar(null)]],
+        ['nchar', fn (): array => ['i' => new In\NChar(null), 'o' => new Out\NChar(), 'io' => new InOut\NChar(null)]],
+        ['number', fn (): array => ['i' => new In\Number(null), 'o' => new Out\Number(), 'io' => new InOut\Number(null)]],
+        ['binary_float', fn (): array => ['i' => new In\BinaryFloat(null), 'o' => new Out\BinaryFloat(), 'io' => new InOut\BinaryFloat(null)]],
+        ['binary_double', fn (): array => ['i' => new In\BinaryDouble(null), 'o' => new Out\BinaryDouble(), 'io' => new InOut\BinaryDouble(null)]],
+        ['pls_integer', fn (): array => ['i' => new In\PlsInteger(null), 'o' => new Out\PlsInteger(), 'io' => new InOut\PlsInteger(null)]],
+        ['boolean', fn (): array => ['i' => new In\Boolean(null), 'o' => new Out\Boolean(), 'io' => new InOut\Boolean(null)]],
+        ['raw', fn (): array => ['i' => new In\Raw(null), 'o' => new Out\Raw(), 'io' => new InOut\Raw(null)]],
+        ['rowid', fn (): array => ['i' => new In\Rowid(null), 'o' => new Out\Rowid(), 'io' => new InOut\Rowid(null)]],
+        ['date', fn (): array => ['i' => new In\Date(null), 'o' => new Out\Date(), 'io' => new InOut\Date(null)]],
+        ['timestamp', fn (): array => ['i' => new In\Timestamp(null), 'o' => new Out\Timestamp(), 'io' => new InOut\Timestamp(null)]],
+        ['timestamp with time zone', fn (): array => ['i' => new In\TimestampTz(null), 'o' => new Out\TimestampTz(), 'io' => new InOut\TimestampTz(null)]],
+        ['timestamp with local time zone', fn (): array => ['i' => new In\TimestampLtz(null), 'o' => new Out\TimestampLtz(), 'io' => new InOut\TimestampLtz(null)]],
+        ['interval day to second', fn (): array => ['i' => new In\IntervalDs(null), 'o' => new Out\IntervalDs(), 'io' => new InOut\IntervalDs(null)]],
+        ['interval year to month', fn (): array => ['i' => new In\IntervalYm(null), 'o' => new Out\IntervalYm(), 'io' => new InOut\IntervalYm(null)]],
     ]);
 
     it('should be able to bind a rowid in, out and in out', function (): void {
@@ -209,43 +209,43 @@ describe('temporal binds', function (): void {
     })->with([
         [
             'date',
-            ['i' => new In\Date(new DateTimeImmutable('2026-03-01 10:00:00.123456', new DateTimeZone('Asia/Kathmandu'))), 'o' => new Out\Date(), 'io' => new InOut\Date(new DateTimeImmutable('2026-03-02 10:00:00', new DateTimeZone('Asia/Kathmandu')))],
+            fn (): array => ['i' => new In\Date(new DateTimeImmutable('2026-03-01 10:00:00.123456', new DateTimeZone('Asia/Kathmandu'))), 'o' => new Out\Date(), 'io' => new InOut\Date(new DateTimeImmutable('2026-03-02 10:00:00', new DateTimeZone('Asia/Kathmandu')))],
             ['+2026-03-01 10:00:00.000000 America/Sao_Paulo', '+2026-03-02 10:00:00.000000 America/Sao_Paulo'],
         ],
         [
             'timestamp',
-            ['i' => new In\Timestamp(new DateTimeImmutable('2026-03-01 10:00:00.123456', new DateTimeZone('Asia/Kathmandu'))), 'o' => new Out\Timestamp(), 'io' => new InOut\Timestamp(new DateTimeImmutable('2026-03-01 10:00:00.623456', new DateTimeZone('Asia/Kathmandu')))],
+            fn (): array => ['i' => new In\Timestamp(new DateTimeImmutable('2026-03-01 10:00:00.123456', new DateTimeZone('Asia/Kathmandu'))), 'o' => new Out\Timestamp(), 'io' => new InOut\Timestamp(new DateTimeImmutable('2026-03-01 10:00:00.623456', new DateTimeZone('Asia/Kathmandu')))],
             ['+2026-03-01 10:00:00.123456 America/Sao_Paulo', '+2026-03-01 10:00:00.623456 America/Sao_Paulo'],
         ],
         [
             'timestamp with time zone',
-            ['i' => new In\TimestampTz(new DateTimeImmutable('2026-03-01 10:00:00.123456', new DateTimeZone('Asia/Kathmandu'))), 'o' => new Out\TimestampTz(), 'io' => new InOut\TimestampTz(new DateTimeImmutable('2026-03-01 11:00:00.123456', new DateTimeZone('Asia/Kathmandu')))],
+            fn (): array => ['i' => new In\TimestampTz(new DateTimeImmutable('2026-03-01 10:00:00.123456', new DateTimeZone('Asia/Kathmandu'))), 'o' => new Out\TimestampTz(), 'io' => new InOut\TimestampTz(new DateTimeImmutable('2026-03-01 11:00:00.123456', new DateTimeZone('Asia/Kathmandu')))],
             ['+2026-03-01 10:00:00.123456 +05:45', '+2026-03-01 11:00:00.123456 +05:45'],
         ],
         // 10:00 at +05:45 is 04:15 UTC, 01:15 in São Paulo.
         [
             'timestamp with local time zone',
-            ['i' => new In\TimestampLtz(new DateTimeImmutable('2026-03-01 10:00:00.123456', new DateTimeZone('Asia/Kathmandu'))), 'o' => new Out\TimestampLtz(), 'io' => new InOut\TimestampLtz(new DateTimeImmutable('2026-03-01 11:00:00.123456', new DateTimeZone('Asia/Kathmandu')))],
+            fn (): array => ['i' => new In\TimestampLtz(new DateTimeImmutable('2026-03-01 10:00:00.123456', new DateTimeZone('Asia/Kathmandu'))), 'o' => new Out\TimestampLtz(), 'io' => new InOut\TimestampLtz(new DateTimeImmutable('2026-03-01 11:00:00.123456', new DateTimeZone('Asia/Kathmandu')))],
             ['+2026-03-01 01:15:00.123456 America/Sao_Paulo', '+2026-03-01 02:15:00.123456 America/Sao_Paulo'],
         ],
         [
             'interval day to second',
-            ['i' => new In\IntervalDs(interval(d: 3, h: 4, i: 5, s: 6, f: 0.789)), 'o' => new Out\IntervalDs(), 'io' => new InOut\IntervalDs(interval(d: 6, h: 8, i: 10, s: 13, f: 0.578))],
+            fn (): array => ['i' => new In\IntervalDs(interval(d: 3, h: 4, i: 5, s: 6, f: 0.789)), 'o' => new Out\IntervalDs(), 'io' => new InOut\IntervalDs(interval(d: 6, h: 8, i: 10, s: 13, f: 0.578))],
             ['+0Y0M3DT4H5M6S.789000', '+0Y0M6DT8H10M13S.578000'],
         ],
         [
             'interval day to second',
-            ['i' => new In\IntervalDs(interval(h: 36, invert: true)), 'o' => new Out\IntervalDs(), 'io' => new InOut\IntervalDs(interval(h: 36))],
+            fn (): array => ['i' => new In\IntervalDs(interval(h: 36, invert: true)), 'o' => new Out\IntervalDs(), 'io' => new InOut\IntervalDs(interval(h: 36))],
             ['-0Y0M1DT12H0M0S.000000', '+0Y0M1DT12H0M0S.000000'],
         ],
         [
             'interval year to month',
-            ['i' => new In\IntervalYm(new DateInterval('P2Y5M')), 'o' => new Out\IntervalYm(), 'io' => new InOut\IntervalYm(new DateInterval('P1Y11M'))],
+            fn (): array => ['i' => new In\IntervalYm(new DateInterval('P2Y5M')), 'o' => new Out\IntervalYm(), 'io' => new InOut\IntervalYm(new DateInterval('P1Y11M'))],
             ['+2Y5M0DT0H0M0S.000000', '+1Y11M0DT0H0M0S.000000'],
         ],
         [
             'interval year to month',
-            ['i' => new In\IntervalYm(interval(m: 14, invert: true)), 'o' => new Out\IntervalYm(), 'io' => new InOut\IntervalYm(interval(m: 14, invert: true))],
+            fn (): array => ['i' => new In\IntervalYm(interval(m: 14, invert: true)), 'o' => new Out\IntervalYm(), 'io' => new InOut\IntervalYm(interval(m: 14, invert: true))],
             ['-1Y2M0DT0H0M0S.000000', '-1Y2M0DT0H0M0S.000000'],
         ],
     ]);
@@ -312,8 +312,8 @@ describe('temporal binds', function (): void {
 
         expect($read)->toBe($text);
     })->with([
-        [new In\IntervalDs(interval(d: 999_999_999)), '+999999999 00:00:00.000000000'],
-        [new In\IntervalYm(interval(y: -999_999_999)), '-999999999-00'],
+        [fn (): In\IntervalDs => new In\IntervalDs(interval(d: 999_999_999)), '+999999999 00:00:00.000000000'],
+        [fn (): In\IntervalYm => new In\IntervalYm(interval(y: -999_999_999)), '-999999999-00'],
     ]);
 });
 
