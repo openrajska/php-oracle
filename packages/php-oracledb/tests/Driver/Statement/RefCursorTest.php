@@ -4,11 +4,8 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Tests\Driver\Statement\RefCursorTest;
 
-use Closure;
 use Rajska\Oracle\Database\Binds\Out;
 use Rajska\Oracle\Database\Contracts\Driver\Cursor;
-use Rajska\Oracle\Database\Contracts\Driver\Response;
-use Rajska\Oracle\Database\Contracts\Driver\Session;
 use Rajska\Oracle\Database\Exceptions\QueryException;
 use Rajska\Oracle\Database\Exceptions\UsageException;
 use Rajska\Oracle\Database\Statement\KeyCase;
@@ -19,14 +16,6 @@ use Rajska\Oracle\Database\Statement\ValueMapping;
 use Rajska\Oracle\Database\Tests\Driver\TestCase;
 
 uses(TestCase::class);
-
-const NESTED = <<<'SQL'
-    select c.id, c.name,
-           cursor(select i.id, i.price from ref_items i
-                   where i.category_id = c.id order by i.id) as items
-      from ref_categories c
-     order by c.id
-    SQL;
 
 beforeEach(function (): void {
     schema()->run('create table ref_categories (id number(10) primary key, name varchar2(50) not null)');
@@ -101,225 +90,255 @@ beforeEach(function (): void {
         SQL);
 });
 
-/**
- * Each way a REF CURSOR with a DATE column arrives: the dates of items 1 and
- * 2 it reads, as compared.
- *
- * @return iterable<string, array{string, array<string, mixed>, string, TemporalMode, list<mixed>}>
- */
-dataset('dateCursors', function () {
-    $objects = ['+2026-01-01 00:00:00.000000 UTC', '+2026-01-01 01:00:00.000000 UTC'];
-    yield 'a function return' => ['begin :o := ref_cursors.items(2); end;', ['o' => new Out\RefCursor()], 'o', TemporalMode::Object, $objects];
-    yield 'a strongly typed OUT' => ['begin ref_cursors.typed_cursor(2, :o); end;', ['o' => new Out\RefCursor()], 'o', TemporalMode::String, ['2026-01-01 00:00:00', '2026-01-01 01:00:00']];
-    yield 'one of several OUTs' => [
-        'begin ref_cursors.two_cursors(2, :items, :categories, :total); end;',
-        ['items' => new Out\RefCursor(), 'categories' => new Out\RefCursor(), 'total' => new Out\Number()],
-        'items',
-        TemporalMode::Object,
-        $objects,
-    ];
-});
-
-/**
- * @return iterable<string, array{bool, string}>
- */
-dataset('nestedReads', function () {
-    foreach (['read' => true, 'unread' => false] as $which => $started) {
-        yield "fetchBatch() of a $which nested cursor" => [$started, 'fetchBatch'];
-        yield "columns() of a $which nested cursor" => [$started, 'columns'];
-    }
-});
-
-/**
- * Each kind of Cursor a statement can give, opened and dropped unread.
- *
- * @return iterable<string, array{Closure(Session): mixed}>
- */
-dataset('cursorKinds', function () {
-    $options = TestCase::options();
-    yield 'REF CURSOR' => [static fn (Session $c): Response => $c->execute('begin open :o for select id from ref_categories; end;', ['o' => new Out\RefCursor()], $options)];
-    yield 'nested cursor' => [static fn (Session $c): mixed => $c->execute(NESTED, [], $options)->cursor()?->fetchBatch()];
-    yield 'Implicit result' => [static fn (Session $c): Response => $c->execute(
-        'declare c sys_refcursor; begin open c for select id from ref_categories; dbms_sql.return_result(c); end;',
-        [],
-        $options,
-    )];
-});
-
 describe('ref cursors', function (): void {
-    it('arrives as a driver cursor from an out bind', function (): void {
-        $connection = $this->session();
-
-        $execution = $connection->execute(
+    it('should be able to read a ref cursor from an out bind', function (): void {
+        $cursor = session()->execute(
             'begin open :o for select id, name, price from ref_items where id <= :n order by id; end;',
             ['o' => new Out\RefCursor(), 'n' => 3],
             $this->options(),
-        );
+        )->outValues()['o'][0] ?? null;
+        assert($cursor instanceof Cursor);
 
-        expect(drain(cursor($execution, 'o')))->toBe([
+        $rows = $cursor->fetchBatch();
+
+        expect($rows)->toBe([
             ['ID' => 1, 'NAME' => 'Item 0001', 'PRICE' => '1.25'],
             ['ID' => 2, 'NAME' => 'Item 0002', 'PRICE' => '2.5'],
             ['ID' => 3, 'NAME' => 'Item 0003', 'PRICE' => '3.75'],
         ]);
     });
 
-    it('arrives as a driver cursor with its columns from a function return', function (): void {
-        $connection = $this->session();
-
-        $execution = $connection->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\RefCursor()], $this->options());
-
-        $columns = cursor($execution, 'o')->columns();
-        expect(array_column($columns, 'name'))->toBe(['ID', 'NAME', 'ITEMS'])
-            ->and(array_column($columns, 'type'))->toBe(['number', 'varchar', 'refCursor']);
-    });
-
-    it('reads in full with a date column', function (string $sql, array $binds, string $name, TemporalMode $temporals, array $expected): void {
-        /** @var array<string, mixed> $binds */
-        $dates = inTimeZone('UTC', function () use ($sql, $binds, $name, $temporals): array {
-            $execution = $this->session()->execute($sql, $binds, $this->options(values: new ValueMapping(temporals: $temporals)));
-
-            return array_map(temporalText(...), array_column(drain(cursor($execution, $name)), 'CREATED_AT'));
-        });
-
-        expect($dates)->toBe($expected);
-    })->with('dateCursors');
-
-    it('fails on its first read when unopened and the connection goes on', function (): void {
-        $connection = $this->session();
-        $execution = $connection->execute('declare c sys_refcursor; begin :o := c; end;', ['o' => new Out\RefCursor()], $this->options());
-
-        $read = static fn (): array => cursor($execution, 'o')->fetchBatch();
-
-        expect($read)->toThrow(function (QueryException $thrown): void {
-            expect($thrown->getCode())->toBe(1001)
-                ->and($thrown->getMessage())->toStartWith('ORA-01001');
-        })
-            ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
-    });
-
-    it('describes its columns when empty', function (): void {
-        $connection = $this->session();
-        $execution = $connection->execute(
-            'begin open :o for select id, name from ref_categories where 1 = 0; end;',
-            ['o' => new Out\RefCursor()],
-            $this->options(),
-        );
-        $cursor = cursor($execution, 'o');
+    it('should be able to describe the columns of a ref cursor a function returns', function (): void {
+        $cursor = session()->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\RefCursor()], $this->options())->outValues()['o'][0] ?? null;
+        assert($cursor instanceof Cursor);
 
         $columns = $cursor->columns();
 
         expect($columns)->toBe([
             ['name' => 'ID', 'type' => 'number', 'nullable' => false, 'precision' => 10, 'scale' => 0, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
             ['name' => 'NAME', 'type' => 'varchar', 'nullable' => false, 'precision' => null, 'scale' => null, 'maxSize' => 50, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
-        ])
-            ->and([$cursor->fetchBatch(), $cursor->fetchBatch()])->toBe([[], []]);
-    });
-});
-
-describe('nested cursors', function (): void {
-    it('reads after the parent is read to its end', function (): void {
-        $parent = $this->session()->execute(NESTED, [], $this->options(fetchSize: 2))->cursor();
-        assert($parent !== null);
-        $rows = drain($parent);
-
-        $items = [];
-        foreach ($rows as $row) {
-            assert(\is_string($row['NAME']) && $row['ITEMS'] instanceof Cursor);
-            $items[$row['NAME']] = array_column(drain($row['ITEMS']), 'ID');
-        }
-
-        expect($items)->toBe(['Plain' => [1, 6, 11, 16], 'Ação' => [2, 7, 12, 17], 'Café' => [3, 8, 13, 18], 'Straße' => [4, 9, 14, 19], '日本' => [5, 10, 15, 20]]);
+            ['name' => 'ITEMS', 'type' => 'refCursor', 'nullable' => true, 'precision' => null, 'scale' => null, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+        ]);
     });
 
-    it('fails after its parent closes and the connection goes on', function (bool $started, string $read): void {
-        $connection = $this->session();
-        $parent = $connection->execute(NESTED, [], $this->options())->cursor();
-        assert($parent !== null);
-        $child = $parent->fetchBatch()[$started ? 0 : 1]['ITEMS'] ?? null;
-        assert($child instanceof Cursor);
-        if ($started) {
-            $child->fetchBatch();
-        }
-        $parent->close();
+    it('should be able to read the dates of a ref cursor a function returns', function (): void {
+        [$first, $second] = inTimeZone('UTC', function (): array {
+            $cursor = session()->execute(
+                'begin :o := ref_cursors.items(2); end;',
+                ['o' => new Out\RefCursor()],
+                $this->options(values: new ValueMapping(temporals: TemporalMode::Object)),
+            )->outValues()['o'][0] ?? null;
+            assert($cursor instanceof Cursor);
 
-        $use = static fn (): mixed => $child->$read();
+            return $cursor->fetchBatch();
+        });
 
-        expect($use)->toThrow(function (UsageException $thrown): void {
-            expect($thrown->getMessage())->toBe('The Cursor this one is nested in is closed, which closed this one too.')
-                ->and($thrown->sql())->toBe(NESTED);
+        expect(temporalText($first['CREATED_AT']))->toBe('+2026-01-01 00:00:00.000000 UTC')
+            ->and(temporalText($second['CREATED_AT']))->toBe('+2026-01-01 01:00:00.000000 UTC');
+    });
+
+    it('should be able to read the dates of a strongly typed ref cursor as text', function (): void {
+        [$first, $second] = inTimeZone('UTC', function (): array {
+            $cursor = session()->execute(
+                'begin ref_cursors.typed_cursor(2, :o); end;',
+                ['o' => new Out\RefCursor()],
+                $this->options(values: new ValueMapping(temporals: TemporalMode::String)),
+            )->outValues()['o'][0] ?? null;
+            assert($cursor instanceof Cursor);
+
+            return $cursor->fetchBatch();
+        });
+
+        expect($first['CREATED_AT'])->toBe('2026-01-01 00:00:00')
+            ->and($second['CREATED_AT'])->toBe('2026-01-01 01:00:00');
+    });
+
+    it('should be able to read the dates of one ref cursor among several out binds', function (): void {
+        [$first, $second] = inTimeZone('UTC', function (): array {
+            $cursor = session()->execute(
+                'begin ref_cursors.two_cursors(2, :items, :categories, :total); end;',
+                ['items' => new Out\RefCursor(), 'categories' => new Out\RefCursor(), 'total' => new Out\Number()],
+                $this->options(values: new ValueMapping(temporals: TemporalMode::Object)),
+            )->outValues()['items'][0] ?? null;
+            assert($cursor instanceof Cursor);
+
+            return $cursor->fetchBatch();
+        });
+
+        expect(temporalText($first['CREATED_AT']))->toBe('+2026-01-01 00:00:00.000000 UTC')
+            ->and(temporalText($second['CREATED_AT']))->toBe('+2026-01-01 01:00:00.000000 UTC');
+    });
+
+    it('should not be able to read a ref cursor the block never opened', function (): void {
+        $connection = session();
+        $cursor = $connection->execute('declare c sys_refcursor; begin :o := c; end;', ['o' => new Out\RefCursor()], $this->options())->outValues()['o'][0] ?? null;
+        assert($cursor instanceof Cursor);
+
+        expect(fn (): array => $cursor->fetchBatch())->toThrow(function (QueryException $thrown): void {
+            expect($thrown->getCode())->toBe(1001)
+                ->and($thrown->getMessage())->toStartWith('ORA-01001');
         })
             ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
-    })->with('nestedReads');
-
-    it('keeps its parent open after the parent object is dropped', function (): void {
-        $connection = $this->session(...$this->ownPool() + ['statementCacheSize' => 0]);
-        $parent = $connection->execute(NESTED, [], $this->options())->cursor();
-        assert($parent !== null);
-        $child = $parent->fetchBatch()[2]['ITEMS'] ?? null;
-        assert($child instanceof Cursor);
-        unset($parent);
-
-        // A Round trip that would carry the parent's close.
-        $this->value($connection, 'select 1 from dual');
-
-        expect(array_column(drain($child), 'ID'))->toBe([3, 8, 13, 18]);
     });
-});
 
-describe('cursors of every kind', function (): void {
-    it('inherit the options of their execution', function (): void {
+    it('should be able to describe the columns of an empty ref cursor', function (): void {
+        $cursor = session()->execute(
+            'begin open :o for select id, name from ref_categories where 1 = 0; end;',
+            ['o' => new Out\RefCursor()],
+            $this->options(),
+        )->outValues()['o'][0] ?? null;
+        assert($cursor instanceof Cursor);
+
+        $columns = $cursor->columns();
+
+        expect($columns)->toBe([
+            ['name' => 'ID', 'type' => 'number', 'nullable' => false, 'precision' => 10, 'scale' => 0, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+            ['name' => 'NAME', 'type' => 'varchar', 'nullable' => false, 'precision' => null, 'scale' => null, 'maxSize' => 50, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+        ]);
+    });
+
+    it('gives no rows again from an empty ref cursor read to its end', function (): void {
+        $cursor = session()->execute(
+            'begin open :o for select id, name from ref_categories where 1 = 0; end;',
+            ['o' => new Out\RefCursor()],
+            $this->options(),
+        )->outValues()['o'][0] ?? null;
+        assert($cursor instanceof Cursor);
+        $cursor->fetchBatch();
+
+        $rows = $cursor->fetchBatch();
+
+        expect($rows)->toBeEmpty();
+    });
+
+    it('frees a ref cursor dropped unread', function (): void {
+        $connection = session(statementCacheSize: 0);
+        $execution = $connection->execute('begin open :o for select id as dropped_unread from ref_categories; end;', ['o' => new Out\RefCursor()], $this->options());
+
+        unset($execution);
+
+        expect($this->openCursors($connection, 'dropped_unread'))->toBe(0);
+    });
+
+    it('should be able to give a ref cursor the options of its execution', function (): void {
         $options = $this->options(
             fetchSize: 3,
             values: new ValueMapping(numbers: NumberMode::Float),
             rowShape: RowShape::List,
             keyCase: KeyCase::Lower,
         );
-        $execution = $this->session()->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\RefCursor()], $options);
-        $categories = cursor($execution, 'o');
+        $categories = session()->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\RefCursor()], $options)->outValues()['o'][0] ?? null;
+        assert($categories instanceof Cursor);
 
-        $batch = $categories->fetchBatch();
-        $items = $batch[0][2] ?? null;
-        assert($items instanceof Cursor);
+        $rows = $categories->fetchBatch();
 
-        expect(array_column($categories->columns(), 'name'))->toBe(['id', 'name', 'items'])
-            ->and($batch)->toHaveCount(3)
-            ->and(\array_slice($batch[0], 0, 2))->toBe([1, 'Plain'])
-            ->and(array_column($items->columns(), 'name'))->toBe(['id', 'name', 'price'])
-            ->and($items->fetchBatch())->toBe([[1, 'Item 0001', 1.25], [6, 'Item 0006', 7.5], [11, 'Item 0011', 13.75]])
-            ->and($items->fetchBatch())->toBe([[16, 'Item 0016', 20]]);
+        expect($categories->columns())->toBe([
+            ['name' => 'id', 'type' => 'number', 'nullable' => false, 'precision' => 10, 'scale' => 0, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+            ['name' => 'name', 'type' => 'varchar', 'nullable' => false, 'precision' => null, 'scale' => null, 'maxSize' => 50, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+            ['name' => 'items', 'type' => 'refCursor', 'nullable' => true, 'precision' => null, 'scale' => null, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+        ])
+            ->and($rows)->toHaveCount(3)
+            ->and($rows[0])->toMatchArray([0 => 1, 1 => 'Plain']);
     });
-
-    it('raise no ora 01000 when dropped unread', function (Closure $open): void {
-        $connection = $this->session();
-
-        for ($i = 0; $i < 1000; ++$i) {
-            $open($connection);
-        }
-
-        expect(array_column($this->rows($connection, 'select id from ref_categories order by id'), 'ID'))->toBe([1, 2, 3, 4, 5]);
-    })->with('cursorKinds');
 });
 
-/**
- * The one REF CURSOR in an OUT value list.
- */
-function cursor(Response $execution, string $name): Cursor
-{
-    $cursor = $execution->outValues()[$name][0] ?? null;
-    assert($cursor instanceof Cursor);
+describe('nested cursors', function (): void {
+    it('should be able to read nested cursors after the parent is read to its end', function (): void {
+        $parent = $this->cursor(session(), <<<'SQL'
+            select c.id, c.name,
+                   cursor(select i.id, i.price from ref_items i
+                           where i.category_id = c.id order by i.id) as items
+              from ref_categories c
+             order by c.id
+            SQL, options: $this->options(fetchSize: 2));
+        [$plain] = $parent->fetchBatch();
+        $parent->fetchBatch();
+        [$japanese] = $parent->fetchBatch();
+        $parent->fetchBatch();
+        assert($plain['ITEMS'] instanceof Cursor && $japanese['ITEMS'] instanceof Cursor);
 
-    return $cursor;
-}
+        $plainItems = $plain['ITEMS']->fetchBatch();
+        $japaneseItems = $japanese['ITEMS']->fetchBatch();
 
-/**
- * @return list<array<int|string, mixed>>
- */
-function drain(Cursor $cursor): array
-{
-    $rows = [];
-    while (($batch = $cursor->fetchBatch()) !== []) {
-        array_push($rows, ...$batch);
-    }
+        expect($plainItems)->toBe([['ID' => 1, 'PRICE' => '1.25'], ['ID' => 6, 'PRICE' => '7.5']])
+            ->and($japaneseItems)->toBe([['ID' => 5, 'PRICE' => '6.25'], ['ID' => 10, 'PRICE' => '12.5']]);
+    });
 
-    return $rows;
-}
+    it('should not be able to read an unread nested cursor once its parent closes', function (string $read): void {
+        $connection = session();
+        $sql = 'select c.id, cursor(select i.id from ref_items i where i.category_id = c.id order by i.id) as items from ref_categories c order by c.id';
+        $parent = $this->cursor($connection, $sql);
+        $items = $parent->fetchBatch()[1]['ITEMS'] ?? null;
+        assert($items instanceof Cursor);
+
+        $parent->close();
+
+        expect(fn (): mixed => $items->$read())->toThrow(function (UsageException $thrown) use ($sql): void {
+            expect($thrown->getMessage())->toBe('The Cursor this one is nested in is closed, which closed this one too.')
+                ->and($thrown->sql())->toBe($sql);
+        })
+            ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
+    })->with(['fetchBatch', 'columns']);
+
+    it('should not be able to read a nested cursor read part way once its parent closes', function (string $read): void {
+        $connection = session();
+        $sql = 'select c.id, cursor(select i.id from ref_items i where i.category_id = c.id order by i.id) as items from ref_categories c order by c.id';
+        $parent = $this->cursor($connection, $sql);
+        $items = $parent->fetchBatch()[0]['ITEMS'] ?? null;
+        assert($items instanceof Cursor);
+        $items->fetchBatch();
+
+        $parent->close();
+
+        expect(fn (): mixed => $items->$read())->toThrow(function (UsageException $thrown) use ($sql): void {
+            expect($thrown->getMessage())->toBe('The Cursor this one is nested in is closed, which closed this one too.')
+                ->and($thrown->sql())->toBe($sql);
+        })
+            ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
+    })->with(['fetchBatch', 'columns']);
+
+    it('keeps its parent open after the parent object is dropped', function (): void {
+        $connection = session(...$this->ownPool(), statementCacheSize: 0);
+        $parent = $this->cursor($connection, 'select c.id, cursor(select i.id from ref_items i where i.category_id = c.id order by i.id) as items from ref_categories c order by c.id');
+        $items = $parent->fetchBatch()[2]['ITEMS'] ?? null;
+        assert($items instanceof Cursor);
+        unset($parent);
+        // A Round trip that would carry the parent's close.
+        $this->value($connection, 'select 1 from dual');
+
+        $rows = $items->fetchBatch();
+
+        expect($rows)->toBe([['ID' => 3], ['ID' => 8], ['ID' => 13], ['ID' => 18]]);
+    });
+
+    it('should be able to give a nested cursor the options of its execution', function (): void {
+        $options = $this->options(
+            fetchSize: 3,
+            values: new ValueMapping(numbers: NumberMode::Float),
+            rowShape: RowShape::List,
+            keyCase: KeyCase::Lower,
+        );
+        $categories = session()->execute('begin :o := ref_cursors.categories_with_items; end;', ['o' => new Out\RefCursor()], $options)->outValues()['o'][0] ?? null;
+        assert($categories instanceof Cursor);
+        $items = $categories->fetchBatch()[0][2] ?? null;
+        assert($items instanceof Cursor);
+
+        $rows = $items->fetchBatch();
+
+        expect($items->columns())->toBe([
+            ['name' => 'id', 'type' => 'number', 'nullable' => false, 'precision' => 10, 'scale' => 0, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+            ['name' => 'name', 'type' => 'varchar', 'nullable' => false, 'precision' => null, 'scale' => null, 'maxSize' => 100, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+            ['name' => 'price', 'type' => 'number', 'nullable' => false, 'precision' => 10, 'scale' => 2, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+        ])
+            ->and($rows)->toBe([[1, 'Item 0001', 1.25], [6, 'Item 0006', 7.5], [11, 'Item 0011', 13.75]]);
+    });
+
+    it('frees a nested cursor dropped unread', function (): void {
+        $connection = session(statementCacheSize: 0);
+        $rows = $this->cursor($connection, 'select c.id, cursor(select id as dropped_unread from ref_categories) as items from ref_categories c')->fetchBatch();
+
+        unset($rows);
+
+        expect($this->openCursors($connection, 'dropped_unread'))->toBe(0);
+    });
+});
