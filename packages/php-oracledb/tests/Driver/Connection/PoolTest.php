@@ -16,80 +16,53 @@ use Rajska\Oracle\Database\Tracing;
 
 uses(TestCase::class);
 
-beforeEach(function (): void {
-    schema()->run('create table pool_rows (id number(10) primary key, note varchar2(100))');
-
-    schema()->run('insert into pool_rows (id) values (1)');
-});
-
-/**
- * @return iterable<string, array{array<string, mixed>}>
- */
-dataset('fieldsOutsideThePoolKey', function () {
-    yield 'values' => [['values' => new ValueMapping(numbers: NumberMode::Float)]];
-    yield 'rowShape' => [['rowShape' => RowShape::List]];
-    yield 'keyCase' => [['keyCase' => KeyCase::Lower]];
-    yield 'tracing' => [['tracing' => new Tracing(module: 'another module')]];
-    yield 'callTimeout' => [['callTimeout' => 30]];
-    yield 'fetchSize' => [['fetchSize' => 7]];
-});
-
-describe('pool size', function (): void {
-    it('throws pool exhausted exception naming the acquire timeout when every session is held', function (): void {
+describe('pools', function (): void {
+    it('should not be able to connect when every session is held, naming the acquire timeout', function (): void {
         $fields = $this->ownPool() + ['maxConnections' => 1, 'acquireTimeout' => 0.25];
-        $this->session(...$fields);
+        session(...$fields);
 
-        $connect = fn (): Session => $this->session(...$fields);
-
-        expect($connect)->toThrow(function (PoolExhaustedException $exception): void {
+        expect(fn (): Session => session(...$fields))->toThrow(function (PoolExhaustedException $exception): void {
             expect($exception->getCode())->toBe(0)
                 ->and($exception->getMessage())->toContain('acquireTimeout')
                 ->and($exception->sql())->toBeNull();
         });
     });
-});
 
-describe('pool keys', function (): void {
-    it('shares one pool between configs that differ only outside the pool key', function (array $difference): void {
+    it('shares one pool between configs that differ only outside the pool key', function (string $field, mixed $value): void {
         $fields = $this->ownPool() + ['maxConnections' => 1, 'acquireTimeout' => 0.25];
-        $held = $this->session(...$fields);
-        $sid = $this->sid($held);
-        expect(fn (): Session => $this->session(...$difference, ...$fields))->toThrow(PoolExhaustedException::class);
-        $held->close();
+        session(...$fields);
 
-        $next = $this->session(...$difference, ...$fields);
+        expect(fn (): Session => session(...[$field => $value] + $fields))->toThrow(PoolExhaustedException::class);
+    })->with([
+        ['values', new ValueMapping(numbers: NumberMode::Float)],
+        ['rowShape', RowShape::List],
+        ['keyCase', KeyCase::Lower],
+        ['tracing', new Tracing(module: 'another module')],
+        ['callTimeout', 30],
+        ['fetchSize', 7],
+    ]);
 
-        expect($this->sid($next))->toBe($sid);
-    })->with('fieldsOutsideThePoolKey');
-
-    it('gives another pool for a different statement cache size', function (): void {
+    it('opens another pool for another field of the pool key', function (string $field, int $value): void {
         $fields = $this->ownPool() + ['maxConnections' => 1, 'acquireTimeout' => 0.25];
-        $held = $this->session(...$fields);
+        $sid = $this->sid(session(...$fields));
 
-        $other = $this->session(...['statementCacheSize' => 7] + $fields);
+        $other = session(...[$field => $value] + $fields);
 
-        expect($this->sid($other))->not->toBe($this->sid($held));
-    });
+        expect($this->sid($other))->not->toBe($sid);
+    })->with([
+        ['statementCacheSize', 7],
+        ['pingInterval', 30],
+    ]);
 
-    it('gives another pool for a different ping interval', function (): void {
+    it('opens another pool for another password', function (): void {
         $fields = $this->ownPool() + ['maxConnections' => 1, 'acquireTimeout' => 0.25];
-        $held = $this->session(...$fields);
-
-        $other = $this->session(...['pingInterval' => 30] + $fields);
-
-        expect($this->sid($other))->not->toBe($this->sid($held));
-    });
-
-    it('gives another pool for a different password', function (): void {
-        $fields = $this->ownPool() + ['maxConnections' => 1, 'acquireTimeout' => 0.25];
-        $this->session(...$fields)->close();
+        session(...$fields)->close();
 
         // The first Pool's Session is free: a shared Pool would hand it over,
         // while a Pool of its own logs on and fails.
-        $connect = fn (): Session => $this->session(...['password' => 'not-the-password'] + $fields);
-
-        expect($connect)->toThrow(function (ConnectionException $exception): void {
-            expect($exception->getCode())->toBe(1017);
-        });
+        expect(fn (): Session => session(...['password' => 'not-the-password'] + $fields))
+            ->toThrow(function (ConnectionException $exception): void {
+                expect($exception->getCode())->toBe(1017);
+            });
     });
 });

@@ -137,4 +137,20 @@ abstract class TestCase extends BaseTestCase
 
         return (int) $sid;
     }
+
+    /**
+     * A decoded JSON value with its object keys sorted at every level: the
+     * server does not keep their order.
+     */
+    public static function sortedKeys(mixed $value): mixed
+    {
+        if (! \is_array($value)) {
+            return $value;
+        }
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return array_map(self::sortedKeys(...), $value);
+    }
 }
