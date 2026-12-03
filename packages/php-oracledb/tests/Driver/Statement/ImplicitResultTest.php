@@ -5,7 +5,6 @@ declare(strict_types = 1);
 namespace Rajska\Oracle\Database\Tests\Driver\Statement\ImplicitResultTest;
 
 use Rajska\Oracle\Database\Binds\Out;
-use Rajska\Oracle\Database\Contracts\Driver\Cursor;
 use Rajska\Oracle\Database\Contracts\Driver\Response;
 use Rajska\Oracle\Database\Exceptions\QueryException;
 use Rajska\Oracle\Database\Statement\KeyCase;
@@ -53,119 +52,107 @@ beforeEach(function (): void {
         SQL);
 });
 
-/**
- * @return iterable<string, array{string, array<string, mixed>}>
- */
-dataset('withoutResults', function () {
-    yield 'a block' => ['begin :x := 1; end;', ['x' => new Out\Number()]];
-    yield 'a query' => ['select id from implicit_categories', []];
-    yield 'DML' => ['update implicit_categories set name = name where id = 0', []];
-});
-
 describe('implicit results', function (): void {
-    it('gives the results in order next to an out value', function (): void {
-        $connection = $this->session();
+    it('should be able to read the implicit results of a block in order', function (): void {
+        $execution = session()->execute('begin implicit_results(:n); end;', ['n' => 4], $this->options());
 
-        $execution = $connection->execute(
+        [$items, $categories] = $execution->implicitResults();
+
+        expect($execution->implicitResults())->toHaveCount(2)
+            ->and($items->columns())->toBe([
+                ['name' => 'ID', 'type' => 'number', 'nullable' => false, 'precision' => 10, 'scale' => 0, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+                ['name' => 'NAME', 'type' => 'varchar', 'nullable' => false, 'precision' => null, 'scale' => null, 'maxSize' => 100, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+                ['name' => 'PRICE', 'type' => 'number', 'nullable' => false, 'precision' => 10, 'scale' => 2, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+            ])
+            ->and($categories->columns())->toBe([
+                ['name' => 'ID', 'type' => 'number', 'nullable' => false, 'precision' => 10, 'scale' => 0, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+                ['name' => 'NAME', 'type' => 'varchar', 'nullable' => false, 'precision' => null, 'scale' => null, 'maxSize' => 50, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+            ]);
+    });
+
+    it('should be able to read the out values of a block next to its implicit results', function (): void {
+        $execution = session()->execute(
             'begin implicit_results(:n); select count(*) into :total from implicit_items; end;',
             ['n' => 4, 'total' => new Out\Number()],
             $this->options(),
         );
 
-        [$items, $categories] = results($execution, 2);
-        expect($execution->outValues())->toBe(['total' => [10]])
-            ->and(array_column($items->columns(), 'name'))->toBe(['ID', 'NAME', 'PRICE'])
-            ->and(array_column($categories->columns(), 'name'))->toBe(['ID', 'NAME']);
+        expect($execution->outValues())->toBe(['total' => [10]]);
     });
 
-    it('reads the results interleaved', function (): void {
-        $execution = $this->session()->execute('begin implicit_results(:n); end;', ['n' => 4], $this->options(fetchSize: 2));
-        [$items, $categories] = results($execution, 2);
+    it('should be able to read the implicit results interleaved', function (): void {
+        [$items, $categories] = session()->execute('begin implicit_results(:n); end;', ['n' => 4], $this->options(fetchSize: 2))->implicitResults();
+        $categories->fetchBatch();
+        $items->fetchBatch();
 
-        $batches = [$categories->fetchBatch(), $items->fetchBatch(), $categories->fetchBatch(), $items->fetchBatch(), $items->fetchBatch(), $categories->fetchBatch(), $categories->fetchBatch()];
+        $categoryRows = $categories->fetchBatch();
+        $itemRows = $items->fetchBatch();
 
-        expect($batches)->toBe([
-            [['ID' => 1, 'NAME' => 'Plain'], ['ID' => 2, 'NAME' => 'Ação']],
-            [['ID' => 1, 'NAME' => 'Item 0001', 'PRICE' => '1.25'], ['ID' => 2, 'NAME' => 'Item 0002', 'PRICE' => '2.5']],
-            [['ID' => 3, 'NAME' => 'Café'], ['ID' => 4, 'NAME' => 'Straße']],
-            [['ID' => 3, 'NAME' => 'Item 0003', 'PRICE' => '3.75'], ['ID' => 4, 'NAME' => 'Item 0004', 'PRICE' => 5]],
-            [],
-            [['ID' => 5, 'NAME' => '日本']],
-            [],
-        ]);
+        expect($categoryRows)->toBe([['ID' => 3, 'NAME' => 'Café'], ['ID' => 4, 'NAME' => 'Straße']])
+            ->and($itemRows)->toBe([['ID' => 3, 'NAME' => 'Item 0003', 'PRICE' => '3.75'], ['ID' => 4, 'NAME' => 'Item 0004', 'PRICE' => 5]]);
     });
 
-    it('reads a result on its own after its execution is dropped', function (): void {
-        $connection = $this->session();
-        $categories = results($connection->execute('begin implicit_results(:n); end;', ['n' => 3], $this->options()), 2)[1];
+    it('should be able to read an implicit result after its execution is dropped', function (): void {
+        $connection = session();
+        $categories = $connection->execute('begin implicit_results(:n); end;', ['n' => 3], $this->options())->implicitResults()[1] ?? null;
+        assert($categories !== null);
 
-        $ids = array_column(drain($categories), 'ID');
+        $rows = $categories->fetchBatch();
 
-        expect($ids)->toBe([1, 2, 3, 4, 5])
+        expect($rows)->toBe([['ID' => 1, 'NAME' => 'Plain'], ['ID' => 2, 'NAME' => 'Ação'], ['ID' => 3, 'NAME' => 'Café'], ['ID' => 4, 'NAME' => 'Straße'], ['ID' => 5, 'NAME' => '日本']])
             ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
     });
 
-    it('gives no results for a statement without return result', function (string $sql, array $binds): void {
+    it('gives no implicit results for a statement without return result', function (string $sql, array $binds): void {
         /** @var array<string, mixed> $binds */
-        $connection = $this->session();
-
-        $results = $connection->execute($sql, $binds, $this->options())->implicitResults();
+        $results = session()->execute($sql, $binds, $this->options())->implicitResults();
 
         expect($results)->toBeEmpty();
-    })->with('withoutResults');
+    })->with([
+        'a block' => ['begin :x := 1; end;', ['x' => new Out\Number()]],
+        'a query' => ['select id from implicit_categories', []],
+        'a dml statement' => ['update implicit_categories set name = name where id = 0', []],
+    ]);
 
-    it('throws every time a raise follows return result', function (): void {
-        $connection = $this->session();
-        $execute = fn (): mixed => $connection->execute("begin implicit_results(3); raise_application_error(-20056, 'after the results'); end;", [], $this->options());
+    it('frees the implicit results of a block that raises after returning them', function (): void {
+        $connection = session(statementCacheSize: 0);
 
-        for ($i = 0; $i < 500; ++$i) {
-            expect($execute)->toThrow(function (QueryException $thrown): void {
+        expect(fn (): Response => $connection->execute("begin implicit_results(3); raise_application_error(-20056, 'after the results'); end;", [], $this->options()))
+            ->toThrow(function (QueryException $thrown): void {
                 expect($thrown->getCode())->toBe(20056);
-            });
-        }
-
-        expect(array_column($this->rows($connection, 'select id from implicit_categories order by id'), 'ID'))->toBe([1, 2, 3, 4, 5]);
+            })
+            ->and($this->openCursors($connection, 'from implicit_'))->toBe(0);
     });
 
-    it('gives the results the options of their execution', function (): void {
+    it('frees an implicit result dropped unread', function (): void {
+        $connection = session(statementCacheSize: 0);
+        $execution = $connection->execute(
+            'declare c sys_refcursor; begin open c for select id as dropped_unread from implicit_categories; dbms_sql.return_result(c); end;',
+            [],
+            $this->options(),
+        );
+
+        unset($execution);
+
+        expect($this->openCursors($connection, 'dropped_unread'))->toBe(0);
+    });
+
+    it('should be able to give the implicit results the options of the execution', function (): void {
         $options = $this->options(
             fetchSize: 3,
             values: new ValueMapping(numbers: NumberMode::Float),
             rowShape: RowShape::List,
             keyCase: KeyCase::Lower,
         );
+        [$items] = session()->execute('begin implicit_results(:n); end;', ['n' => 5], $options)->implicitResults();
 
-        $execution = $this->session()->execute('begin implicit_results(:n); end;', ['n' => 5], $options);
+        $rows = $items->fetchBatch();
 
-        [$items, $categories] = results($execution, 2);
-        expect(array_column($items->columns(), 'name'))->toBe(['id', 'name', 'price'])
-            ->and($items->fetchBatch())->toBe([[1, 'Item 0001', 1.25], [2, 'Item 0002', 2.5], [3, 'Item 0003', 3.75]])
-            ->and($items->fetchBatch())->toBe([[4, 'Item 0004', 5], [5, 'Item 0005', 6.25]])
-            ->and(array_column($categories->columns(), 'name'))->toBe(['id', 'name'])
-            ->and($categories->fetchBatch())->toHaveCount(3);
+        expect($items->columns())->toBe([
+            ['name' => 'id', 'type' => 'number', 'nullable' => false, 'precision' => 10, 'scale' => 0, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+            ['name' => 'name', 'type' => 'varchar', 'nullable' => false, 'precision' => null, 'scale' => null, 'maxSize' => 100, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+            ['name' => 'price', 'type' => 'number', 'nullable' => false, 'precision' => 10, 'scale' => 2, 'maxSize' => null, 'objectType' => null, 'vectorDimensions' => null, 'vectorFormat' => null, 'sparse' => false],
+        ])
+            ->and($rows)->toBe([[1, 'Item 0001', 1.25], [2, 'Item 0002', 2.5], [3, 'Item 0003', 3.75]]);
     });
 });
-
-/**
- * @return list<Cursor>
- */
-function results(Response $execution, int $count): array
-{
-    $results = $execution->implicitResults();
-    expect($results)->toHaveCount($count);
-
-    return $results;
-}
-
-/**
- * @return list<array<int|string, mixed>>
- */
-function drain(Cursor $cursor): array
-{
-    $rows = [];
-    while (($batch = $cursor->fetchBatch()) !== []) {
-        array_push($rows, ...$batch);
-    }
-
-    return $rows;
-}

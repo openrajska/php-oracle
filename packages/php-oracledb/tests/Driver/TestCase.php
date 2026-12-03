@@ -153,4 +153,19 @@ abstract class TestCase extends BaseTestCase
 
         return array_map(self::sortedKeys(...), $value);
     }
+
+    /**
+     * How many server cursors the Session holds open whose SQL contains
+     * $marker, in any case: PL/SQL upper-cases the static SQL it opens.
+     */
+    public function openCursors(Session $connection, string $marker): int
+    {
+        $count = $this->otherSession()->select(
+            "select count(*) from v\$open_cursor where sid = :sid and cursor_type = 'OPEN' and instr(upper(sql_text), upper(:marker)) > 0",
+            ['sid' => self::sid($connection), 'marker' => $marker],
+        )->value();
+        self::assertIsInt($count);
+
+        return $count;
+    }
 }
