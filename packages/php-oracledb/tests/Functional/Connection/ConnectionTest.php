@@ -55,6 +55,12 @@ describe('opening and closing the connection', function (): void {
         });
     });
 
+    it('should be able to give the server version in five parts', function (): void {
+        $version = connect()->serverVersion();
+
+        expect($version)->toMatch('/^\d+\.\d+\.\d+\.\d+\.\d+$/');
+    });
+
     it('should not be able to call a method after close', function (string $method): void {
         $connection = connect();
 
