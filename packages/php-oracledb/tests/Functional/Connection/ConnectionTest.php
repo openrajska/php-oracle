@@ -82,6 +82,12 @@ describe('connecting', function (): void {
                 ->and($connectionException->getMessage())->toStartWith('ORA-01017');
         });
     });
+
+    it('should be able to give the server version in five parts', function (): void {
+        $version = connect()->serverVersion();
+
+        expect($version)->toMatch('/^\d+\.\d+\.\d+\.\d+\.\d+$/');
+    });
 });
 
 describe('closing the connection', function (): void {
