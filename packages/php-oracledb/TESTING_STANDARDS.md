@@ -158,7 +158,8 @@ setting first (see Coverage).
 ## Data and connections
 
 - A test file creates every table and object it reads, in `beforeEach`, through
-  `schema()->run()`. There are no fixtures and no shared state between files.
+  `schema()->run()`. There are no data fixtures and no shared state between
+  files.
 - The database is emptied before every test (`RefreshDatabase`).
 - A test opens its connections with `connect()` and they close after it. Never
   keep one in a property (`$this->connection`).
@@ -175,7 +176,13 @@ setting first (see Coverage).
 - Helpers are public methods of traits the TestCase uses. Their procedural
   shortcuts (`connect()`, `schema()`) live in `tests/Pest.php` and call
   `test()->method()`.
-- No `Support/` folder and no helper classes.
+- No `Support/` folder and no helper classes. A value a test needs of its own
+  type is an anonymous class in the test.
+- The one exception: an enum the test passes to the library as a value, since
+  PHP has no anonymous enum. It lives in `tests/Fixtures/Enums/`, one per
+  file, with only the cases a test uses. Reuse one that is there; add one only
+  for a kind not there yet (string-backed, int-backed, pure). Never an enum
+  only to name test data.
 
 ## Coverage
 

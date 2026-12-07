@@ -14,32 +14,14 @@ use Rajska\Oracle\Database\Binds\Out;
 use Rajska\Oracle\Database\Contracts\Driver\Response;
 use Rajska\Oracle\Database\Exceptions\UsageException;
 use Rajska\Oracle\Database\Tests\Driver\TestCase;
+use Rajska\Oracle\Database\Tests\Fixtures\Enums\Color;
+use Rajska\Oracle\Database\Tests\Fixtures\Enums\Priority;
+use Rajska\Oracle\Database\Tests\Fixtures\Enums\Suit;
 use stdClass;
 use Stringable;
 use Throwable;
 
 uses(TestCase::class);
-
-enum Color: string
-{
-    case Red = 'red';
-    case Green = 'green';
-}
-
-enum Priority: int
-{
-    case Low = 1;
-    case High = 2;
-}
-
-/**
- * An enum with no backing value: nothing to bind it as.
- */
-enum Suit
-{
-    case Hearts;
-    case Spades;
-}
 
 beforeEach(function (): void {
     schema()->run('create table bind_lobs (id number(10) primary key, text_value clob)');
