@@ -7,7 +7,6 @@ namespace Rajska\Oracle\Database\Tests;
 use PHPUnit\Framework\TestCase as BaseTestCase;
 use Rajska\Oracle\Database\ConnectionConfig;
 use Rajska\Oracle\Database\Oracle;
-use ReflectionClass;
 use RuntimeException;
 
 /**
@@ -37,7 +36,8 @@ abstract class TestCase extends BaseTestCase
             self::$createdSchema = $schema;
         }
 
-        return new ReflectionClass(ConnectionConfig::class)->newInstanceArgs(['dsn' => self::env('ORACLE_CONNECT_STRING'), 'user' => $schema, 'password' => $schema, ...$fields]);
+        // @phpstan-ignore argument.type (the named fields go through as given)
+        return new ConnectionConfig(...['dsn' => self::env('ORACLE_CONNECT_STRING'), 'user' => $schema, 'password' => $schema, ...$fields]);
     }
 
     /**
