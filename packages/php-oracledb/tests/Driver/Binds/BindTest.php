@@ -44,8 +44,8 @@ enum Suit
 beforeEach(function (): void {
     schema()->run('create table bind_lobs (id number(10) primary key, text_value clob)');
 
-    // Not TRUNCATE: re-running the cached LOB query of a pooled Session
-    // after it fails with ORA-01002, a bug of ours still open.
+    // Not TRUNCATE: after it, the cached LOB query of a pooled Session fails
+    // with ORA-01002 when it runs again.
     schema()->run('delete from bind_lobs');
 });
 
