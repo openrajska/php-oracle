@@ -187,7 +187,7 @@ describe('begin, commit and rollback', function (): void {
         $connection = connect();
         $connection->begin();
         $connection->run('insert into tx_rows (id) values (1)');
-        kill($this->sid($connection));
+        kill(sid($connection));
 
         expect(fn (): Execution => $connection->run('insert into tx_rows (id) values (2)'))->toThrow(function (ConnectionLostException $lost): void {
             expect($lost)->not->toBeInstanceOf(ConnectionException::class);
@@ -309,7 +309,7 @@ describe('transactions in a closure', function (): void {
 
         expect(fn (): mixed => $connection->transaction(function (Connection $connection) use ($thrown): never {
             $connection->run('insert into tx_rows (id) values (1)');
-            kill($this->sid($connection));
+            kill(sid($connection));
 
             throw $thrown;
         }))->toThrow(function (DomainException $caught) use ($thrown): void {
@@ -326,7 +326,7 @@ describe('transactions in a closure', function (): void {
 
         expect(fn (): mixed => $connection->transaction(function (Connection $connection) use ($thrown): never {
             $connection->run('insert into tx_rows (id) values (1)');
-            kill($this->sid($connection));
+            kill(sid($connection));
 
             throw $thrown;
         }))->toThrow(function (DomainException $caught) use ($thrown, $cause): void {

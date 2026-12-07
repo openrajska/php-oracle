@@ -56,7 +56,7 @@ beforeEach(function (): void {
 
 describe('reading lobs', function (): void {
     it('should be able to read the type and size of a lob', function (string $sql, Type $type, int $size): void {
-        $lob = $this->value(session(), $sql);
+        $lob = value(session(), $sql);
         assert($lob instanceof Locator);
 
         expect($lob->type())->toBe($type)
@@ -70,7 +70,7 @@ describe('reading lobs', function (): void {
     ]);
 
     it('should be able to read the contents of a lob', function (string $sql, string $contents): void {
-        $lob = $this->value(session(), $sql);
+        $lob = value(session(), $sql);
 
         expect(read($lob))->toBe($contents);
     })->with([
@@ -82,13 +82,13 @@ describe('reading lobs', function (): void {
     ]);
 
     it('should be able to read a null lob as null', function (string $column): void {
-        $value = $this->value(session(), "select $column from lob_reads where id = 3");
+        $value = value(session(), "select $column from lob_reads where id = 3");
 
         expect($value)->toBeNull();
     })->with(['text_value', 'to_nclob(text_value)', 'binary_value']);
 
     it('should not be able to read a closed lob', function (string $read): void {
-        $lob = $this->value(session(), 'select binary_value from lob_reads where id = 1');
+        $lob = value(session(), 'select binary_value from lob_reads where id = 1');
         assert($lob instanceof Locator);
         $lob->close();
 
@@ -96,7 +96,7 @@ describe('reading lobs', function (): void {
     })->with(['type', 'size', 'readChunk']);
 
     it('should be able to close a lob twice', function (): void {
-        $lob = $this->value(session(), 'select binary_value from lob_reads where id = 1');
+        $lob = value(session(), 'select binary_value from lob_reads where id = 1');
         assert($lob instanceof Locator);
         $lob->close();
 
@@ -111,7 +111,7 @@ describe('lobs from blocks and dml', function (): void {
         $execution = session()->execute(
             "begin :c := to_clob('text'); :n := to_nclob(unistr('\\65e5\\672c')); :b := to_blob(hextoraw('0102')); :none := null; end;",
             ['c' => new Out\Clob(), 'n' => new Out\NClob(), 'b' => new Out\Blob(), 'none' => new Out\Clob()],
-            $this->options(),
+            options(),
         );
 
         ['c' => [$text], 'n' => [$national], 'b' => [$binary], 'none' => [$none]] = $execution->outValues();
@@ -129,7 +129,7 @@ describe('lobs from blocks and dml', function (): void {
         $execution = session()->execute(
             'begin update lob_reads set label = label where id = 1 returning text_value into :t; end;',
             ['t' => new Out\Clob()],
-            $this->options(autocommit: false),
+            options(autocommit: false),
         );
 
         [$text] = $execution->outValues()['t'];
@@ -140,7 +140,7 @@ describe('lobs from blocks and dml', function (): void {
         $execution = session()->execute(
             'update lob_reads set label = label where id in (1, 2, 3) returning id, text_value, binary_value into :id, :t, :b',
             ['id' => new Out\Number(), 't' => new Out\Clob(), 'b' => new Out\Blob()],
-            $this->options(autocommit: false),
+            options(autocommit: false),
         );
 
         ['id' => $ids, 't' => [$smallText, $emptyText, $nullText], 'b' => [$smallBinary, $emptyBinary, $nullBinary]] = $execution->outValues();
@@ -156,10 +156,10 @@ describe('lobs from blocks and dml', function (): void {
 
 describe('inline lobs', function (): void {
     it('should be able to bring lob columns as strings, empty and null', function (): void {
-        $rows = $this->rows(session(), <<<'SQL'
+        $rows = rows(session(), <<<'SQL'
             select id, text_value, binary_value, to_nclob(text_value) as national_value
               from lob_reads where id <= 3 order by id
-            SQL, [], $this->options(values: new ValueMapping(lobs: LobMode::Inline)));
+            SQL, [], options(values: new ValueMapping(lobs: LobMode::Inline)));
 
         expect($rows)->toBe([
             ['ID' => 1, 'TEXT_VALUE' => 'Hello, LOB! Ação 日本', 'BINARY_VALUE' => "\xde\xad\xbe\xef", 'NATIONAL_VALUE' => 'Hello, LOB! Ação 日本'],
@@ -173,18 +173,18 @@ describe('inline lobs', function (): void {
             "begin :c := to_clob('text'); :n := to_nclob(unistr('\\65e5\\672c')); :b := to_blob(hextoraw('0102'));
                    :e := empty_clob(); :none := null; end;",
             ['c' => new Out\Clob(), 'n' => new Out\NClob(), 'b' => new Out\Blob(), 'e' => new Out\Clob(), 'none' => new Out\Blob()],
-            $this->options(values: new ValueMapping(lobs: LobMode::Inline)),
+            options(values: new ValueMapping(lobs: LobMode::Inline)),
         );
 
         expect($execution->outValues())->toBe(['c' => ['text'], 'n' => ["\u{65e5}\u{672c}"], 'b' => ["\x01\x02"], 'e' => [''], 'none' => [null]]);
     });
 
     it('should be able to read multibyte text and surrogate pairs whole', function (): void {
-        $rows = $this->rows(
+        $rows = rows(
             session(),
             "select to_clob(unistr('A\\00e7\\00e3o \\65e5\\672c \\D83D\\DE00\\D83D\\DE00 ') || level) as text_value, to_blob(hextoraw('dead' || to_char(level, 'fm0x'))) as binary_value from dual connect by level <= 3",
             [],
-            $this->options(values: new ValueMapping(lobs: LobMode::Inline)),
+            options(values: new ValueMapping(lobs: LobMode::Inline)),
         );
 
         expect($rows)->toBe([
@@ -195,22 +195,22 @@ describe('inline lobs', function (): void {
     });
 
     it('should be able to read whole on either side of the prefetch size', function (int $characters): void {
-        $rows = $this->rows(
+        $rows = rows(
             session(),
             "select rpad(to_clob('x'), $characters, 'x') as text_value from dual",
             [],
-            $this->options(values: new ValueMapping(lobs: LobMode::Inline)),
+            options(values: new ValueMapping(lobs: LobMode::Inline)),
         );
 
         expect($rows)->toBe([['TEXT_VALUE' => str_repeat('x', $characters)]]);
     })->with([32_767, 32_768]);
 
     it('should be able to read a 16 mib clob whole', function (): void {
-        [['TEXT_VALUE' => $text]] = $this->rows(
+        [['TEXT_VALUE' => $text]] = rows(
             session(),
             'select text_value from lob_reads where id = 4',
             [],
-            $this->options(values: new ValueMapping(lobs: LobMode::Inline)),
+            options(values: new ValueMapping(lobs: LobMode::Inline)),
         );
 
         assert(\is_string($text));
@@ -218,11 +218,11 @@ describe('inline lobs', function (): void {
     });
 
     it('should be able to read a 16 mib blob whole', function (): void {
-        [['BINARY_VALUE' => $binary]] = $this->rows(
+        [['BINARY_VALUE' => $binary]] = rows(
             session(),
             'select binary_value from lob_reads where id = 4',
             [],
-            $this->options(values: new ValueMapping(lobs: LobMode::Inline)),
+            options(values: new ValueMapping(lobs: LobMode::Inline)),
         );
 
         assert(\is_string($binary));
@@ -235,7 +235,7 @@ describe('lobs in cursors', function (): void {
         $execution = session()->execute(
             'begin open :o for select id, text_value, to_nclob(text_value) as national_value, binary_value from lob_reads where id <= 4 order by id; end;',
             ['o' => new Out\RefCursor()],
-            $this->options(values: new ValueMapping(lobs: $lobs)),
+            options(values: new ValueMapping(lobs: $lobs)),
         );
         [$cursor] = $execution->outValues()['o'];
         assert($cursor instanceof Cursor);
@@ -255,7 +255,7 @@ describe('lobs in cursors', function (): void {
         $parent = session()->execute(
             'select cursor(select id, text_value, to_nclob(text_value) as national_value, binary_value from lob_reads where id <= 4 order by id) as nested_rows from dual',
             [],
-            $this->options(values: new ValueMapping(lobs: $lobs)),
+            options(values: new ValueMapping(lobs: $lobs)),
         )->cursor();
         assert($parent instanceof Cursor);
         [['NESTED_ROWS' => $cursor]] = $parent->fetchBatch();
@@ -276,7 +276,7 @@ describe('lobs in cursors', function (): void {
         $execution = session()->execute(
             'declare c sys_refcursor; begin open c for select id, text_value, to_nclob(text_value) as national_value, binary_value from lob_reads where id <= 4 order by id; dbms_sql.return_result(c); end;',
             [],
-            $this->options(values: new ValueMapping(lobs: $lobs)),
+            options(values: new ValueMapping(lobs: $lobs)),
         );
         [$cursor] = $execution->implicitResults();
 

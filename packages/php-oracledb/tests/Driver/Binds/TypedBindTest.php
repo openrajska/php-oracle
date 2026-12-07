@@ -42,7 +42,7 @@ describe('scalar binds', function (): void {
                    p(:i, :o, :io);
                  end;",
             $binds,
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe($values);
@@ -77,7 +77,7 @@ describe('scalar binds', function (): void {
                    p(:i, :o, :io);
                  end;",
             $binds,
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['o'][0])->toBeNan()
@@ -99,7 +99,7 @@ describe('scalar binds', function (): void {
                    p(:i, :o, :io);
                  end;",
             $binds,
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['o' => [null], 'io' => [null]]);
@@ -125,7 +125,7 @@ describe('scalar binds', function (): void {
 
     it('should be able to bind a rowid in, out and in out', function (): void {
         $connection = session();
-        $rowid = $this->value($connection, 'select rowidtochar(rowid) from typed_items where id = 1');
+        $rowid = value($connection, 'select rowidtochar(rowid) from typed_items where id = 1');
         assert(\is_string($rowid));
 
         $execution = $connection->execute(
@@ -140,7 +140,7 @@ describe('scalar binds', function (): void {
                    p(:i, :o, :io);
                  end;',
             ['i' => new In\Rowid($rowid), 'o' => new Out\Rowid(), 'io' => new InOut\Rowid($rowid), 'name' => new Out\Varchar()],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['o' => [$rowid], 'io' => [$rowid], 'name' => ['Item 0001']]);
@@ -148,18 +148,18 @@ describe('scalar binds', function (): void {
 
     it('should be able to bind a number string as a number under any nls', function (): void {
         $connection = session();
-        $connection->execute("alter session set nls_numeric_characters = ',.'", [], $this->options());
+        $connection->execute("alter session set nls_numeric_characters = ',.'", [], options());
 
-        $dump = $this->value($connection, 'select dump(:v) from dual', ['v' => new In\Number('12.30')]);
+        $dump = value($connection, 'select dump(:v) from dual', ['v' => new In\Number('12.30')]);
 
         expect($dump)->toBe('Typ=2 Len=3: 193,13,31');
     });
 
     it('should be able to keep a number string exact under any nls', function (string $number, string $read): void {
         $connection = session();
-        $connection->execute("alter session set nls_numeric_characters = ',.'", [], $this->options());
+        $connection->execute("alter session set nls_numeric_characters = ',.'", [], options());
 
-        $readBack = $this->value($connection, 'select :v from dual', ['v' => new In\Number($number)]);
+        $readBack = value($connection, 'select :v from dual', ['v' => new In\Number($number)]);
 
         expect($readBack)->toBe($read);
     })->with([
@@ -176,7 +176,7 @@ describe('scalar binds', function (): void {
     ]);
 
     it('should not be able to bind a varchar of bytes that are not utf8', function (): void {
-        expect(fn (): Response => session()->execute('begin :v := :v; end;', ['v' => new In\Varchar("\xff")], $this->options()))
+        expect(fn (): Response => session()->execute('begin :v := :v; end;', ['v' => new In\Varchar("\xff")], options()))
             ->toThrow(function (UsageException $thrown): void {
                 expect($thrown->getMessage())->toContain("Bind 'v'")
                     ->toContain('bind binary data with In\Raw or In\Blob');
@@ -200,7 +200,7 @@ describe('temporal binds', function (): void {
                    p(:i, :o, :io);
                  end;",
             $binds,
-            $this->options(),
+            options(),
         ));
 
         [$out] = $execution->outValues()['o'];
@@ -273,7 +273,7 @@ describe('temporal binds', function (): void {
                 'd_out' => new Out\Varchar(), 't_out' => new Out\Varchar(),
                 'tz_out' => new Out\Varchar(), 'ltz_out' => new Out\Varchar(),
             ],
-            $this->options(),
+            options(),
         ));
 
         expect($execution->outValues())->toBe([
@@ -308,7 +308,7 @@ describe('temporal binds', function (): void {
     ]);
 
     it('should be able to bind the largest interval of each type', function (In\IntervalDs | In\IntervalYm $bind, string $text): void {
-        $read = $this->value(session(), 'select to_char(:v) from dual', ['v' => $bind]);
+        $read = value(session(), 'select to_char(:v) from dual', ['v' => $bind]);
 
         expect($read)->toBe($text);
     })->with([
@@ -322,7 +322,7 @@ describe('returning into', function (): void {
         $execution = session()->execute(
             'insert into typed_rows (id, name) values (:id, :name) returning id, name into :rid, :rname',
             ['id' => 7, 'name' => 'seven', 'rid' => new Out\Number(), 'rname' => new Out\Varchar()],
-            $this->options(),
+            options(),
         );
 
         expect($execution->rowCount())->toBe(1)
@@ -333,7 +333,7 @@ describe('returning into', function (): void {
         $execution = session()->execute(
             'update typed_items set price = price where id in (1, 2) returning id, name into :id, :name',
             ['id' => new Out\Number(), 'name' => new Out\Varchar()],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues()['id'])->toEqualCanonicalizing([1, 2])
@@ -344,7 +344,7 @@ describe('returning into', function (): void {
         $execution = session()->execute(
             'update typed_items set price = price where id < 0 returning id into :id',
             ['id' => new Out\Number()],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['id' => []]);
@@ -354,7 +354,7 @@ describe('returning into', function (): void {
         $execution = session()->execute(
             "update typed_items set price = price where id = 1 returning rpad('x', 4000, 'x') into :name",
             ['name' => new Out\Varchar()],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['name' => [str_repeat('x', 4000)]]);
@@ -369,7 +369,7 @@ describe('varchar sizes', function (): void {
                    :multibyte := rpad(unistr('\\00e7'), 16383, unistr('\\00e7'));
                  end;",
             ['ascii' => new Out\Varchar(), 'multibyte' => new Out\Varchar()],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['ascii' => [str_repeat('a', 32767)], 'multibyte' => [str_repeat('ç', 16383)]]);
@@ -382,7 +382,7 @@ describe('varchar sizes', function (): void {
                    :from_a := rpad(:from_a, 32767, 'b');
                  end;",
             ['from_null' => new InOut\Varchar(null), 'from_a' => new InOut\Varchar('a')],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['from_null' => [str_repeat('b', 32767)], 'from_a' => ['a' . str_repeat('b', 32766)]]);
@@ -391,7 +391,7 @@ describe('varchar sizes', function (): void {
 
 describe('char and national text', function (): void {
     it('should be able to match a blank padded char only with a char bind', function (mixed $bind, int $matches): void {
-        $count = $this->value(session(), "select count(*) from (select cast('AB' as char(5)) code from dual) where code = :code", ['code' => $bind]);
+        $count = value(session(), "select count(*) from (select cast('AB' as char(5)) code from dual) where code = :code", ['code' => $bind]);
 
         expect($count)->toBe($matches);
     })->with([
@@ -404,20 +404,20 @@ describe('char and national text', function (): void {
         $execution = session()->execute(
             "declare c char(5) := 'AB'; n nchar(4) := n'\u{e7}'; begin :c := c; :n := n; end;",
             ['c' => new Out\Char(), 'n' => new Out\NChar()],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['c' => ['AB   '], 'n' => ['ç   ']]);
     });
 
     it('should be able to bind multibyte national text', function (string $text, string $class): void {
-        $read = $this->value(session(), 'select :v from dual', ['v' => new $class($text)]);
+        $read = value(session(), 'select :v from dual', ['v' => new $class($text)]);
 
         expect($read)->toBe($text);
     })->with(['ç', '日本', '😀', 'ç日😀'])->with([In\NVarchar::class, In\NChar::class]);
 
     it('should be able to bind national text in the national character set', function (string $text, string $class): void {
-        $dump = $this->value(session(), 'select dump(:v, 1016) from dual', ['v' => new $class($text)]);
+        $dump = value(session(), 'select dump(:v, 1016) from dual', ['v' => new $class($text)]);
 
         expect($dump)->toBeString()
             ->toContain('CharacterSet=AL16UTF16');
@@ -427,7 +427,7 @@ describe('char and national text', function (): void {
         $execution = session()->execute(
             'begin :o := :i; :io := :io || :i; end;',
             ['i' => new In\NVarchar($text), 'o' => new Out\NVarchar(), 'io' => new InOut\NVarchar($text)],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['o' => [$text], 'io' => [$text . $text]]);
@@ -439,7 +439,7 @@ describe('out values', function (): void {
         $execution = session()->execute(
             'begin :TOTAL := 1; :name := 2; :Mixed := 3; end;',
             ['total' => new Out\Number(), 'NAME' => new Out\Number(), 'mIxEd' => new InOut\Number(0)],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['total' => [1], 'NAME' => [2], 'mIxEd' => [3]]);
@@ -454,7 +454,7 @@ describe('out values', function (): void {
                 'pls' => new Out\PlsInteger(), 'bf' => new Out\BinaryFloat(), 'bd' => new Out\BinaryDouble(),
                 'flag' => new Out\Boolean(), 'bytes' => new Out\Raw(), 'text' => new Out\Varchar(),
             ],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['pls' => [7], 'bf' => [0.1], 'bd' => [0.1], 'flag' => [true], 'bytes' => ["\x00\xff"], 'text' => ['a']]);
@@ -464,7 +464,7 @@ describe('out values', function (): void {
         $execution = session()->execute(
             'begin :fraction := 12.5; :integral := 5; :huge := 1e30; :io := :io + 0.25; end;',
             ['fraction' => new Out\Number(), 'integral' => new Out\Number(), 'huge' => new Out\Number(), 'io' => new InOut\Number(1)],
-            $this->options(values: new ValueMapping(numbers: $numbers)),
+            options(values: new ValueMapping(numbers: $numbers)),
         );
 
         expect($execution->outValues())->toBe($values);
@@ -490,7 +490,7 @@ describe('out values', function (): void {
                 'd_io' => new InOut\Date(new DateTimeImmutable('2026-03-01 10:00:00.5')),
                 'ltz_io' => new InOut\TimestampLtz(new DateTimeImmutable('2026-03-01 13:00:00', new DateTimeZone('UTC'))),
             ],
-            $this->options(values: new ValueMapping(temporals: TemporalMode::String)),
+            options(values: new ValueMapping(temporals: TemporalMode::String)),
         ));
 
         expect($execution->outValues())->toBe([
@@ -518,7 +518,7 @@ describe('out values', function (): void {
                 'd_io' => new InOut\Date(new DateTimeImmutable('2026-03-01 10:00:00.5')),
                 'ltz_io' => new InOut\TimestampLtz(new DateTimeImmutable('2026-03-01 13:00:00', new DateTimeZone('UTC'))),
             ],
-            $this->options(values: new ValueMapping(temporals: TemporalMode::Object)),
+            options(values: new ValueMapping(temporals: TemporalMode::Object)),
         ));
 
         ['d' => [$date], 'ts' => [$timestamp], 'tz' => [$zoned], 'ltz' => [$local], 'd_io' => [$dateInOut], 'ltz_io' => [$localInOut]] = $execution->outValues();
@@ -534,7 +534,7 @@ describe('out values', function (): void {
         $execution = session()->execute(
             "begin :ds := interval '1 02:03:04.5' day to second; :ym := interval '1-2' year to month; end;",
             ['ds' => new Out\IntervalDs(), 'ym' => new Out\IntervalYm()],
-            $this->options(values: new ValueMapping(temporals: $temporals)),
+            options(values: new ValueMapping(temporals: $temporals)),
         );
 
         ['ds' => [$dayToSecond], 'ym' => [$yearToMonth]] = $execution->outValues();
@@ -543,7 +543,7 @@ describe('out values', function (): void {
     })->with([TemporalMode::Object, TemporalMode::String]);
 
     it('should be able to read a lob out value as a locator', function (): void {
-        $execution = session()->execute("begin :lob := to_clob('a'); end;", ['lob' => new Out\Clob()], $this->options());
+        $execution = session()->execute("begin :lob := to_clob('a'); end;", ['lob' => new Out\Clob()], options());
 
         [$lob] = $execution->outValues()['lob'];
         assert($lob instanceof Locator);
@@ -554,7 +554,7 @@ describe('out values', function (): void {
         $execution = session()->execute(
             "begin :lob := to_clob('a'); end;",
             ['lob' => new Out\Clob()],
-            $this->options(values: new ValueMapping(lobs: LobMode::Inline)),
+            options(values: new ValueMapping(lobs: LobMode::Inline)),
         );
 
         expect($execution->outValues())->toBe(['lob' => ['a']]);

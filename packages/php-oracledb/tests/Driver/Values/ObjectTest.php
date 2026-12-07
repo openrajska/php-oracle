@@ -224,7 +224,7 @@ beforeEach(function (): void {
 
 describe('reading objects', function (): void {
     it('should be able to read object and collection columns as arrays', function (): void {
-        $rows = $this->rows(session(), 'select * from obj_shapes order by id');
+        $rows = rows(session(), 'select * from obj_shapes order by id');
 
         expect($rows)->toBe([
             [
@@ -239,7 +239,7 @@ describe('reading objects', function (): void {
     });
 
     it('should be able to read object and collection columns from a ref cursor', function (): void {
-        $cursor = session()->execute('begin open :o for select * from obj_shapes order by id; end;', ['o' => new Out\RefCursor()], $this->options())->outValues()['o'][0];
+        $cursor = session()->execute('begin open :o for select * from obj_shapes order by id; end;', ['o' => new Out\RefCursor()], options())->outValues()['o'][0];
         assert($cursor instanceof Cursor);
 
         $rows = $cursor->fetchBatch();
@@ -257,7 +257,7 @@ describe('reading objects', function (): void {
     });
 
     it('should be able to read object and collection columns from an implicit result', function (): void {
-        [$cursor] = session()->execute('declare c sys_refcursor; begin open c for select * from obj_shapes order by id; dbms_sql.return_result(c); end;', [], $this->options())->implicitResults();
+        [$cursor] = session()->execute('declare c sys_refcursor; begin open c for select * from obj_shapes order by id; dbms_sql.return_result(c); end;', [], options())->implicitResults();
 
         $rows = $cursor->fetchBatch();
 
@@ -274,7 +274,7 @@ describe('reading objects', function (): void {
     });
 
     it('should be able to read the objects of a pipelined function as arrays', function (): void {
-        $rows = $this->rows(session(), 'select value(t) as p from table(obj_pkg.points(2)) t');
+        $rows = rows(session(), 'select value(t) as p from table(obj_pkg.points(2)) t');
 
         expect($rows)->toBe([
             ['P' => ['X' => 1, 'Y' => 1, 'LABEL' => 'P1']],
@@ -284,9 +284,9 @@ describe('reading objects', function (): void {
 
     it('should be able to describe object and collection columns with their type', function (): void {
         $session = session();
-        $schema = $this->value($session, "select sys_context('userenv', 'current_schema') from dual");
+        $schema = value($session, "select sys_context('userenv', 'current_schema') from dual");
         assert(\is_string($schema));
-        $cursor = $this->cursor($session, 'select center, tags, outline from obj_shapes');
+        $cursor = cursor($session, 'select center, tags, outline from obj_shapes');
 
         [$center, $tags, $outline] = $cursor->columns();
 
@@ -298,17 +298,17 @@ describe('reading objects', function (): void {
 
 describe('attributes', function (): void {
     it('should be able to key attributes in the key case of the row', function (): void {
-        $rows = $this->rows(
+        $rows = rows(
             session(),
             "select center, obj_point_list(obj_point(0, 0, 'a')) from obj_shapes where id = 1",
-            options: $this->options(rowShape: RowShape::List, keyCase: KeyCase::Lower),
+            options: options(rowShape: RowShape::List, keyCase: KeyCase::Lower),
         );
 
         expect($rows)->toBe([[['x' => '1.5', 'y' => -2, 'label' => 'center'], [['x' => 0, 'y' => 0, 'label' => 'a']]]]);
     });
 
     it('should be able to keep the case of a quoted attribute name', function (): void {
-        $rows = $this->rows(session(), 'select "OBJ_Mixed_Point"(1, 2) as p from dual');
+        $rows = rows(session(), 'select "OBJ_Mixed_Point"(1, 2) as p from dual');
 
         expect($rows)->toBe([['P' => ['x' => 1, 'Y' => 2]]]);
     });
@@ -316,7 +316,7 @@ describe('attributes', function (): void {
     it('should be able to map attributes as columns under the default mapping', function (): void {
         $session = session();
 
-        $rows = inTimeZone('America/Sao_Paulo', fn (): array => $this->rows($session, 'select value from obj_all_scalars_tab where id = 1'));
+        $rows = inTimeZone('America/Sao_Paulo', fn (): array => rows($session, 'select value from obj_all_scalars_tab where id = 1'));
 
         $value = $rows[0]['VALUE'];
         assert(\is_array($value));
@@ -341,7 +341,7 @@ describe('attributes', function (): void {
     });
 
     it('should be able to read null attributes as null', function (): void {
-        $rows = $this->rows(session(), 'select value from obj_all_scalars_tab where id = 2');
+        $rows = rows(session(), 'select value from obj_all_scalars_tab where id = 2');
 
         expect($rows)->toBe([[
             'VALUE' => ['C_CHAR' => null, 'C_NCHAR' => null, 'C_VARCHAR' => null, 'C_NVARCHAR' => null, 'C_RAW' => null, 'C_NUMBER' => null, 'C_FLOAT' => null, 'C_DOUBLE' => null, 'C_BOOLEAN' => null, 'C_DATE' => null, 'C_TS' => null, 'C_TSTZ' => null, 'C_TSLTZ' => null, 'C_IDS' => null, 'C_IYM' => null],
@@ -349,7 +349,7 @@ describe('attributes', function (): void {
     });
 
     it('should be able to read a number attribute as a float under the float mapping', function (): void {
-        $rows = $this->rows(session(), 'select value from obj_all_scalars_tab where id = 1', options: $this->options(values: new ValueMapping(numbers: NumberMode::Float)));
+        $rows = rows(session(), 'select value from obj_all_scalars_tab where id = 1', options: options(values: new ValueMapping(numbers: NumberMode::Float)));
 
         $value = $rows[0]['VALUE'];
         assert(\is_array($value));
@@ -359,7 +359,7 @@ describe('attributes', function (): void {
     it('should be able to read temporal attributes as text and keep intervals as objects under the string mapping', function (): void {
         $session = session();
 
-        $rows = inTimeZone('America/Sao_Paulo', fn (): array => $this->rows($session, 'select value from obj_all_scalars_tab where id = 1', options: $this->options(values: new ValueMapping(temporals: TemporalMode::String))));
+        $rows = inTimeZone('America/Sao_Paulo', fn (): array => rows($session, 'select value from obj_all_scalars_tab where id = 1', options: options(values: new ValueMapping(temporals: TemporalMode::String))));
 
         $value = $rows[0]['VALUE'];
         assert(\is_array($value));
@@ -371,7 +371,7 @@ describe('attributes', function (): void {
     });
 
     it('should be able to key attributes in the lower key case', function (): void {
-        $rows = $this->rows(session(), 'select value from obj_all_scalars_tab where id = 1', options: $this->options(keyCase: KeyCase::Lower));
+        $rows = rows(session(), 'select value from obj_all_scalars_tab where id = 1', options: options(keyCase: KeyCase::Lower));
 
         $value = $rows[0]['value'];
         assert(\is_array($value));
@@ -382,7 +382,7 @@ describe('attributes', function (): void {
         $values = session()->execute(
             "begin :o := obj_all_scalars(null, null, null, null, null, null, null, null, $flag, null, null, null, null, null, null); end;",
             ['o' => new Out\Struct('obj_all_scalars')],
-            $this->options(),
+            options(),
         )->outValues();
 
         [$value] = $values['o'];
@@ -391,7 +391,7 @@ describe('attributes', function (): void {
     })->with([['true', true], ['false', false], ['null', null]]);
 
     it('should be able to read a boolean attribute from a query', function (string $flag, bool | null $expected): void {
-        $value = $this->value(session(), "select obj_all_scalars(null, null, null, null, null, null, null, null, $flag, null, null, null, null, null, null) from dual");
+        $value = value(session(), "select obj_all_scalars(null, null, null, null, null, null, null, null, $flag, null, null, null, null, null, null) from dual");
 
         assert(\is_array($value));
         expect($value['C_BOOLEAN'])->toBe($expected);
@@ -403,7 +403,7 @@ describe('binding structs', function (): void {
         $values = session()->execute(
             'begin :o := obj_pkg.make_point(:x, :y, :label); end;',
             ['x' => 1, 'y' => '0.5', 'label' => 'p', 'o' => new Out\Struct('obj_point')],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['o'])->toBe([['X' => 1, 'Y' => '0.5', 'LABEL' => 'p']]);
@@ -413,7 +413,7 @@ describe('binding structs', function (): void {
         $values = session()->execute(
             'begin obj_pkg.move_point(:io, 1, 2); end;',
             ['io' => new InOut\Struct('obj_point', ['x' => 1, 'y' => 1, 'label' => 'moved'])],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['io'])->toBe([['X' => 2, 'Y' => 3, 'LABEL' => 'moved']]);
@@ -426,7 +426,7 @@ describe('binding structs', function (): void {
                 'polygon' => new In\Struct('obj_polygon', ['name' => 'tri', 'vertices' => [['x' => 0, 'y' => 0, 'label' => null], ['x' => 1, 'y' => 0, 'label' => null], ['x' => 0, 'y' => 1, 'label' => null]]]),
                 'n' => new Out\Number(),
             ],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['n'])->toBe([3]);
@@ -454,7 +454,7 @@ describe('binding structs', function (): void {
         $values = session()->execute(
             "declare v obj_all_scalars := :i; begin :s := to_char(v.c_number) || '|' || to_char(v.c_date, 'YYYY-MM-DD HH24:MI:SS') || '|' || to_char(v.c_tstz, 'YYYY-MM-DD HH24:MI:SS.FF3 TZH:TZM') || '|' || to_char(sys_extract_utc(v.c_tsltz), 'YYYY-MM-DD HH24:MI:SS') || '|' || case when v.c_boolean then 'T' else 'F' end || '|' || v.c_nchar || '|'; end;",
             ['i' => new In\Struct('obj_all_scalars', $value), 's' => new Out\Varchar()],
-            $this->options(),
+            options(),
         )->outValues();
 
         // A CHAR or NCHAR attribute is stored as given, unpadded.
@@ -470,7 +470,7 @@ describe('binding structs', function (): void {
                 'null_is_null' => new Out\Varchar(),
                 'all_null_is_null' => new Out\Varchar(),
             ],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['null_is_null'])->toBe(['Y'])
@@ -486,7 +486,7 @@ describe('binding structs', function (): void {
                 'point_o' => new Out\Struct('obj_point'),
                 'null_point_o' => new Out\Struct('obj_point'),
             ],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['point_o'])->toBe([['X' => null, 'Y' => null, 'LABEL' => null]])
@@ -499,7 +499,7 @@ describe('binding collections', function (): void {
         $values = session()->execute(
             'begin obj_pkg.reverse_numbers(:numbers, :reversed); end;',
             ['numbers' => new In\Collection('obj_number_list', [1, 2.5, -3]), 'reversed' => new Out\Collection('obj_number_list')],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['reversed'])->toBe([[-3, '2.5', 1]]);
@@ -509,7 +509,7 @@ describe('binding collections', function (): void {
         $values = session()->execute(
             "begin obj_pkg.append_tag(:tags, 'z'); end;",
             ['tags' => new InOut\Collection('obj_string_varray', ['x', 'y'])],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['tags'])->toBe([['x', 'y', 'z']]);
@@ -519,7 +519,7 @@ describe('binding collections', function (): void {
         $values = session()->execute(
             'begin :sum := obj_pkg.sum_numbers(:numbers); end;',
             ['numbers' => new In\Collection('obj_number_list', [1, 2.5, -3]), 'sum' => new Out\Number()],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['sum'])->toBe(['0.5']);
@@ -534,7 +534,7 @@ describe('binding collections', function (): void {
                 'null_sum' => new Out\Number(),
                 'empty_sum' => new Out\Number(),
             ],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['null_sum'])->toBe([null])
@@ -545,7 +545,7 @@ describe('binding collections', function (): void {
         $values = session()->execute(
             'begin obj_pkg.reverse_numbers(:null_list, :reversed); end;',
             ['null_list' => new In\Collection('obj_number_list', null), 'reversed' => new Out\Collection('obj_number_list')],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['reversed'])->toBe([null]);
@@ -555,14 +555,14 @@ describe('binding collections', function (): void {
         $values = session()->execute(
             'begin obj_pkg.reverse_numbers(:with_nulls, :reversed); end;',
             ['with_nulls' => new In\Collection('obj_number_list', [null, 1, null]), 'reversed' => new Out\Collection('obj_number_list')],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['reversed'])->toBe([[null, 1, null]]);
     });
 
     it('should be able to read a sparse nested table as a list', function (): void {
-        $values = session()->execute('begin :o := obj_kinds.sparse_numbers; end;', ['o' => new Out\Collection('obj_number_list')], $this->options())->outValues();
+        $values = session()->execute('begin :o := obj_kinds.sparse_numbers; end;', ['o' => new Out\Collection('obj_number_list')], options())->outValues();
 
         expect($values['o'])->toBe([[1, 3, 5]]);
     });
@@ -570,7 +570,7 @@ describe('binding collections', function (): void {
 
 describe('binding associative arrays', function (): void {
     it('should be able to read an associative array from an out bind', function (): void {
-        $values = session()->execute('begin obj_pkg.fill_map(3, :filled); end;', ['filled' => new Out\Indexed('obj_pkg.t_number_map')], $this->options())->outValues();
+        $values = session()->execute('begin obj_pkg.fill_map(3, :filled); end;', ['filled' => new Out\Indexed('obj_pkg.t_number_map')], options())->outValues();
 
         expect($values['filled'])->toBe([[10 => 1, 20 => 2, 30 => 3]]);
     });
@@ -579,14 +579,14 @@ describe('binding associative arrays', function (): void {
         $values = session()->execute(
             'begin :sum := obj_pkg.sum_map(:map); end;',
             ['map' => new In\Indexed('obj_pkg.t_number_map', [7 => 1, -2 => 2]), 'sum' => new Out\Number()],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['sum'])->toBe([3]);
     });
 
     it('should be able to bind an associative array in and out', function (): void {
-        $values = session()->execute('begin :io := :io; end;', ['io' => new InOut\Indexed('obj_pkg.t_number_map', [1 => 1])], $this->options())->outValues();
+        $values = session()->execute('begin :io := :io; end;', ['io' => new InOut\Indexed('obj_pkg.t_number_map', [1 => 1])], options())->outValues();
 
         expect($values['io'])->toBe([[1 => 1]]);
     });
@@ -595,7 +595,7 @@ describe('binding associative arrays', function (): void {
         $values = session()->execute(
             'begin :o := :i; end;',
             ['i' => new In\Indexed('obj_pkg.t_number_map', [10 => 2, -5 => 1, 3 => 3, -2147483648 => 4, 2147483647 => 5]), 'o' => new Out\Indexed('obj_pkg.t_number_map')],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['o'])->toBe([[-2147483648 => 4, -5 => 1, 3 => 3, 10 => 2, 2147483647 => 5]]);
@@ -614,11 +614,11 @@ describe('objects in dml', function (): void {
                 'tags' => new In\Collection('obj_string_varray', ['t']),
                 'outline' => new In\Collection('obj_point_list', []),
             ],
-            $this->options(),
+            options(),
         );
 
         expect($response->rowCount())->toBe(1)
-            ->and($this->rows($session, 'select center, tags, outline from obj_shapes where id = 99'))->toBe([['CENTER' => ['X' => 5, 'Y' => 6, 'LABEL' => 'new'], 'TAGS' => ['t'], 'OUTLINE' => []]]);
+            ->and(rows($session, 'select center, tags, outline from obj_shapes where id = 99'))->toBe([['CENTER' => ['X' => 5, 'Y' => 6, 'LABEL' => 'new'], 'TAGS' => ['t'], 'OUTLINE' => []]]);
     });
 
     it('should be able to read back the struct and collection an insert returns', function (string $sql): void {
@@ -632,7 +632,7 @@ describe('objects in dml', function (): void {
                 'center_o' => new Out\Struct('obj_point'),
                 'tags_o' => new Out\Collection('obj_string_varray'),
             ],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['center_o'])->toBe([['X' => 5, 'Y' => 6, 'LABEL' => 'new']])
@@ -646,7 +646,7 @@ describe('objects in dml', function (): void {
         $values = session()->execute(
             'update obj_shapes set id = id where id in (1, 2, 3) returning id, center, tags into :id_o, :center_o, :tags_o',
             ['id_o' => new Out\Number(), 'center_o' => new Out\Struct('obj_point'), 'tags_o' => new Out\Collection('obj_string_varray')],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['id_o'])->toBe([1, 2, 3])
@@ -657,9 +657,9 @@ describe('objects in dml', function (): void {
     it('should not be able to return a nested table column', function (string $sql): void {
         $session = session();
 
-        expect(fn (): Response => $session->execute($sql, ['outline_o' => new Out\Collection('obj_point_list')], $this->options()))
+        expect(fn (): Response => $session->execute($sql, ['outline_o' => new Out\Collection('obj_point_list')], options()))
             ->toThrow(UnsupportedException::class, 'database object stored in a LOB')
-            ->and($this->value($session, 'select 1 from dual'))->toBe(1);
+            ->and(value($session, 'select 1 from dual'))->toBe(1);
     })->with([
         'a statement' => ['update obj_shapes set id = id where id = 1 returning outline into :outline_o'],
         'a block' => ['begin update obj_shapes set id = id where id = 1 returning outline into :outline_o; end;'],
@@ -669,14 +669,14 @@ describe('objects in dml', function (): void {
 describe('tables of a collection bind', function (): void {
     it('should be able to select from a table of ten thousand ids', function (string $type, array $ids): void {
         /** @var list<int|string> $ids */
-        $rows = $this->rows(session(), 'select count(*) as n, sum(column_value) as s from table(:ids)', ['ids' => new In\Collection($type, $ids)]);
+        $rows = rows(session(), 'select count(*) as n, sum(column_value) as s from table(:ids)', ['ids' => new In\Collection($type, $ids)]);
 
         expect($rows)->toBe([['N' => 10000, 'S' => 50005000]]);
     });
 
     it('should be able to join a table of ten thousand ids', function (string $type, array $ids): void {
         /** @var list<int|string> $ids */
-        $rows = $this->rows(
+        $rows = rows(
             session(),
             'select count(*) as n, sum(i.id) as s from (select level as id from dual connect by level <= 1000) i join table(:ids) t on t.column_value = i.id',
             ['ids' => new In\Collection($type, $ids)],
@@ -693,9 +693,9 @@ describe('tables of a collection bind', function (): void {
 describe('binding a fetched value back', function (): void {
     it('should be able to bind back a struct of every scalar type unchanged', function (ValueMapping $values): void {
         $session = session();
-        $options = $this->options(values: $values);
+        $options = options(values: $values);
         /** @var array<string, mixed> $value */
-        $value = inTimeZone('Asia/Kathmandu', fn (): mixed => $this->rows($session, 'select value from obj_all_scalars_tab where id = 1', options: $options)[0]['VALUE']);
+        $value = inTimeZone('Asia/Kathmandu', fn (): mixed => rows($session, 'select value from obj_all_scalars_tab where id = 1', options: $options)[0]['VALUE']);
 
         $back = inTimeZone('Asia/Kathmandu', fn (): array => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_all_scalars', $value), 'o' => new Out\Struct('obj_all_scalars')], $options)->outValues());
 
@@ -706,9 +706,9 @@ describe('binding a fetched value back', function (): void {
 
     it('should be able to bind back objects and collections unchanged', function (ValueMapping $values): void {
         $session = session();
-        $options = $this->options(values: $values);
+        $options = options(values: $values);
         /** @var list<array{CENTER: array<string, mixed>, TAGS: list<mixed>, OUTLINE: list<mixed>}> $rows */
-        $rows = inTimeZone('Asia/Kathmandu', fn (): array => $this->rows($session, 'select center, tags, outline from obj_shapes where id = 1', options: $options));
+        $rows = inTimeZone('Asia/Kathmandu', fn (): array => rows($session, 'select center, tags, outline from obj_shapes where id = 1', options: $options));
         [['CENTER' => $center, 'TAGS' => $tags, 'OUTLINE' => $outline]] = $rows;
 
         $back = inTimeZone('Asia/Kathmandu', fn (): array => $session->execute(
@@ -733,12 +733,12 @@ describe('binding a fetched value back', function (): void {
 describe('bind mistakes', function (): void {
     it('should not be able to bind a mistake', function (Bindable $bind, string $message): void {
         $session = session();
-        $schema = $this->value($session, "select sys_context('userenv', 'current_schema') from dual");
+        $schema = value($session, "select sys_context('userenv', 'current_schema') from dual");
         assert(\is_string($schema));
         $expected = str_replace('{schema}', $schema, $message);
         assert($expected !== '');
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => $bind, 'o' => new Out\Number()], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => $bind, 'o' => new Out\Number()], options()))
             ->toThrow(function (UsageException $usageException) use ($expected): void {
                 expect($usageException->getMessage())->toStartWith($expected);
             });
@@ -777,9 +777,9 @@ describe('bind mistakes', function (): void {
     it('should not be able to bind a float attribute beyond binary_float', function (): void {
         $session = session();
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_all_scalars', ['C_CHAR' => null, 'C_NCHAR' => null, 'C_VARCHAR' => null, 'C_NVARCHAR' => null, 'C_RAW' => null, 'C_NUMBER' => null, 'C_FLOAT' => 1e300, 'C_DOUBLE' => null, 'C_BOOLEAN' => null, 'C_DATE' => null, 'C_TS' => null, 'C_TSTZ' => null, 'C_TSLTZ' => null, 'C_IDS' => null, 'C_IYM' => null]), 'o' => new Out\Number()], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_all_scalars', ['C_CHAR' => null, 'C_NCHAR' => null, 'C_VARCHAR' => null, 'C_NVARCHAR' => null, 'C_RAW' => null, 'C_NUMBER' => null, 'C_FLOAT' => 1e300, 'C_DOUBLE' => null, 'C_BOOLEAN' => null, 'C_DATE' => null, 'C_TS' => null, 'C_TSTZ' => null, 'C_TSLTZ' => null, 'C_IDS' => null, 'C_IYM' => null]), 'o' => new Out\Number()], options()))
             ->toThrow(UsageException::class, "Bind 'i', attribute C_FLOAT: this float is outside BINARY_FLOAT's range (beyond ±3.4e38).")
-            ->and($this->value($session, 'select 1 from dual'))->toBe(1);
+            ->and(value($session, 'select 1 from dual'))->toBe(1);
     });
 
     it('should not be able to bind an interval day to second attribute with too many hours', function (): void {
@@ -787,9 +787,9 @@ describe('bind mistakes', function (): void {
         $interval = new DateInterval('PT0S');
         $interval->h = intdiv(\PHP_INT_MAX, 1000);
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_all_scalars', ['C_CHAR' => null, 'C_NCHAR' => null, 'C_VARCHAR' => null, 'C_NVARCHAR' => null, 'C_RAW' => null, 'C_NUMBER' => null, 'C_FLOAT' => null, 'C_DOUBLE' => null, 'C_BOOLEAN' => null, 'C_DATE' => null, 'C_TS' => null, 'C_TSTZ' => null, 'C_TSLTZ' => null, 'C_IDS' => $interval, 'C_IYM' => null]), 'o' => new Out\Number()], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_all_scalars', ['C_CHAR' => null, 'C_NCHAR' => null, 'C_VARCHAR' => null, 'C_NVARCHAR' => null, 'C_RAW' => null, 'C_NUMBER' => null, 'C_FLOAT' => null, 'C_DOUBLE' => null, 'C_BOOLEAN' => null, 'C_DATE' => null, 'C_TS' => null, 'C_TSTZ' => null, 'C_TSLTZ' => null, 'C_IDS' => $interval, 'C_IYM' => null]), 'o' => new Out\Number()], options()))
             ->toThrow(UsageException::class, "Bind 'i', attribute C_IDS: the interval has too many days for an INTERVAL DAY TO SECOND.")
-            ->and($this->value($session, 'select 1 from dual'))->toBe(1);
+            ->and(value($session, 'select 1 from dual'))->toBe(1);
     });
 
     it('should not be able to bind an interval day to second attribute of a billion days', function (): void {
@@ -797,9 +797,9 @@ describe('bind mistakes', function (): void {
         $interval = new DateInterval('PT0S');
         $interval->d = 1_000_000_000;
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_all_scalars', ['C_CHAR' => null, 'C_NCHAR' => null, 'C_VARCHAR' => null, 'C_NVARCHAR' => null, 'C_RAW' => null, 'C_NUMBER' => null, 'C_FLOAT' => null, 'C_DOUBLE' => null, 'C_BOOLEAN' => null, 'C_DATE' => null, 'C_TS' => null, 'C_TSTZ' => null, 'C_TSLTZ' => null, 'C_IDS' => $interval, 'C_IYM' => null]), 'o' => new Out\Number()], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_all_scalars', ['C_CHAR' => null, 'C_NCHAR' => null, 'C_VARCHAR' => null, 'C_NVARCHAR' => null, 'C_RAW' => null, 'C_NUMBER' => null, 'C_FLOAT' => null, 'C_DOUBLE' => null, 'C_BOOLEAN' => null, 'C_DATE' => null, 'C_TS' => null, 'C_TSTZ' => null, 'C_TSLTZ' => null, 'C_IDS' => $interval, 'C_IYM' => null]), 'o' => new Out\Number()], options()))
             ->toThrow(UsageException::class, "Bind 'i', attribute C_IDS: the interval has too many days for an INTERVAL DAY TO SECOND.")
-            ->and($this->value($session, 'select 1 from dual'))->toBe(1);
+            ->and(value($session, 'select 1 from dual'))->toBe(1);
     });
 
     it('should not be able to bind an interval year to month attribute with too many years', function (): void {
@@ -807,20 +807,20 @@ describe('bind mistakes', function (): void {
         $interval = new DateInterval('PT0S');
         $interval->y = intdiv(\PHP_INT_MAX, 6);
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_all_scalars', ['C_CHAR' => null, 'C_NCHAR' => null, 'C_VARCHAR' => null, 'C_NVARCHAR' => null, 'C_RAW' => null, 'C_NUMBER' => null, 'C_FLOAT' => null, 'C_DOUBLE' => null, 'C_BOOLEAN' => null, 'C_DATE' => null, 'C_TS' => null, 'C_TSTZ' => null, 'C_TSLTZ' => null, 'C_IDS' => null, 'C_IYM' => $interval]), 'o' => new Out\Number()], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_all_scalars', ['C_CHAR' => null, 'C_NCHAR' => null, 'C_VARCHAR' => null, 'C_NVARCHAR' => null, 'C_RAW' => null, 'C_NUMBER' => null, 'C_FLOAT' => null, 'C_DOUBLE' => null, 'C_BOOLEAN' => null, 'C_DATE' => null, 'C_TS' => null, 'C_TSTZ' => null, 'C_TSLTZ' => null, 'C_IDS' => null, 'C_IYM' => $interval]), 'o' => new Out\Number()], options()))
             ->toThrow(UsageException::class, "Bind 'i', attribute C_IYM: the interval has too many years for an INTERVAL YEAR TO MONTH.")
-            ->and($this->value($session, 'select 1 from dual'))->toBe(1);
+            ->and(value($session, 'select 1 from dual'))->toBe(1);
     });
 });
 
 describe('type names', function (): void {
     it('should be able to resolve a type name under oracle identifier rules', function (string $name): void {
         $session = session();
-        $schema = $this->value($session, "select sys_context('userenv', 'current_schema') from dual");
+        $schema = value($session, "select sys_context('userenv', 'current_schema') from dual");
         assert(\is_string($schema));
         $resolved = str_replace('{schema}', strtolower($schema), $name);
 
-        $values = $session->execute('begin :o := :i; end;', ['i' => new In\Struct($resolved, ['X' => 1, 'Y' => 2, 'LABEL' => 'a']), 'o' => new Out\Struct($resolved)], $this->options())->outValues();
+        $values = $session->execute('begin :o := :i; end;', ['i' => new In\Struct($resolved, ['X' => 1, 'Y' => 2, 'LABEL' => 'a']), 'o' => new Out\Struct($resolved)], options())->outValues();
 
         expect($values['o'])->toBe([['X' => 1, 'Y' => 2, 'LABEL' => 'a']]);
     })->with([
@@ -833,19 +833,19 @@ describe('type names', function (): void {
     ]);
 
     it('should be able to resolve a quoted mixed case type name', function (): void {
-        $values = session()->execute('begin :o := :i; end;', ['i' => new In\Struct('"OBJ_Mixed_Point"', ['x' => 1, 'y' => 2]), 'o' => new Out\Struct('"OBJ_Mixed_Point"')], $this->options())->outValues();
+        $values = session()->execute('begin :o := :i; end;', ['i' => new In\Struct('"OBJ_Mixed_Point"', ['x' => 1, 'y' => 2]), 'o' => new Out\Struct('"OBJ_Mixed_Point"')], options())->outValues();
 
         expect($values['o'])->toBe([['x' => 1, 'Y' => 2]]);
     });
 
     it('should be able to resolve a package record type', function (): void {
-        $values = session()->execute('begin :r := :r; end;', ['r' => new InOut\Struct('obj_kinds.t_record', ['id' => -7, 'name' => 'r', 'flag' => true])], $this->options())->outValues();
+        $values = session()->execute('begin :r := :r; end;', ['r' => new InOut\Struct('obj_kinds.t_record', ['id' => -7, 'name' => 'r', 'flag' => true])], options())->outValues();
 
         expect($values['r'])->toBe([['ID' => -7, 'NAME' => 'r', 'FLAG' => true]]);
     });
 
     it('should be able to resolve a package nested table type', function (): void {
-        $values = session()->execute('begin :n := :n; end;', ['n' => new InOut\Collection('obj_kinds.t_numbers', [1, 2])], $this->options())->outValues();
+        $values = session()->execute('begin :n := :n; end;', ['n' => new InOut\Collection('obj_kinds.t_numbers', [1, 2])], options())->outValues();
 
         expect($values['n'])->toBe([[1, 2]]);
     });
@@ -853,7 +853,7 @@ describe('type names', function (): void {
     it('should not be able to resolve an unknown type', function (string $unknown): void {
         $session = session();
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct($unknown, null), 'o' => new Out\Number()], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct($unknown, null), 'o' => new Out\Number()], options()))
             ->toThrow(function (QueryException $queryException): void {
                 expect($queryException->getMessage())->toStartWith("Bind 'i': the type ")
                     ->toEndWith(' does not exist, or this user cannot see it.');
@@ -872,10 +872,10 @@ describe('types altered elsewhere', function (): void {
 
     it('should not be able to bind a type altered since the session described it', function (): void {
         $session = session();
-        $this->value($session, 'select obj_evolving(1) from dual');
+        value($session, 'select obj_evolving(1) from dual');
         schema()->run('alter type obj_evolving add attribute (b varchar2(10)) cascade');
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_evolving', ['a' => 2]), 'o' => new Out\Struct('obj_evolving')], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_evolving', ['a' => 2]), 'o' => new Out\Struct('obj_evolving')], options()))
             ->toThrow(function (QueryException $queryException): void {
                 expect($queryException::class)->toBe(QueryException::class)
                     ->and($queryException->getCode())->toBe(3101);
@@ -884,10 +884,10 @@ describe('types altered elsewhere', function (): void {
 
     it('should not be able to bind an attribute added since the session described the type', function (): void {
         $session = session();
-        $this->value($session, 'select obj_evolving(1) from dual');
+        value($session, 'select obj_evolving(1) from dual');
         schema()->run('alter type obj_evolving add attribute (b varchar2(10)) cascade');
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_evolving', ['a' => 3, 'b' => 'x']), 'o' => new Out\Struct('obj_evolving')], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_evolving', ['a' => 3, 'b' => 'x']), 'o' => new Out\Struct('obj_evolving')], options()))
             ->toThrow(function (UsageException $usageException): void {
                 expect($usageException->getCode())->toBe(0);
             });
@@ -895,46 +895,46 @@ describe('types altered elsewhere', function (): void {
 
     it('should not be able to read a type altered since the session described it', function (): void {
         $session = session();
-        $this->value($session, 'select obj_evolving(1) from dual');
+        value($session, 'select obj_evolving(1) from dual');
         schema()->run('alter type obj_evolving add attribute (b varchar2(10)) cascade');
 
-        expect(fn (): mixed => $this->value($session, "select obj_evolving(4, 'y') from dual"))
+        expect(fn (): mixed => value($session, "select obj_evolving(4, 'y') from dual"))
             ->toThrow(function (QueryException $queryException): void {
                 expect($queryException::class)->toBe(QueryException::class)
                     ->and($queryException->getCode())->toBe(0)
                     ->and($queryException->getMessage())->toContain('OBJ_EVOLVING has changed since this connection described it');
             })
-            ->and(fn (): mixed => $this->value($session, "select obj_evolving(4, 'y') from dual"))
+            ->and(fn (): mixed => value($session, "select obj_evolving(4, 'y') from dual"))
             ->toThrow(function (QueryException $queryException): void {
                 expect($queryException::class)->toBe(QueryException::class)
                     ->and($queryException->getCode())->toBe(0);
             })
-            ->and($this->value($session, 'select 1 from dual'))->toBe(1);
+            ->and(value($session, 'select 1 from dual'))->toBe(1);
     });
 
     it('should be able to read a type altered before the session opened', function (): void {
-        $this->value(session(), 'select obj_evolving(1) from dual');
+        value(session(), 'select obj_evolving(1) from dual');
         schema()->run('alter type obj_evolving add attribute (b varchar2(10)) cascade');
 
-        $value = $this->value(session(), "select obj_evolving(5, 'z') from dual");
+        $value = value(session(), "select obj_evolving(5, 'z') from dual");
 
         expect($value)->toBe(['A' => 5, 'B' => 'z']);
     });
 
     it('should be able to bind a type altered before the session opened', function (): void {
-        $this->value(session(), 'select obj_evolving(1) from dual');
+        value(session(), 'select obj_evolving(1) from dual');
         schema()->run('alter type obj_evolving add attribute (b varchar2(10)) cascade');
 
-        $values = session()->execute('declare v obj_evolving := :i; begin :o := v.a || v.b; end;', ['i' => new In\Struct('obj_evolving', ['a' => 6, 'b' => 'w']), 'o' => new Out\Varchar()], $this->options())->outValues();
+        $values = session()->execute('declare v obj_evolving := :i; begin :o := v.a || v.b; end;', ['i' => new In\Struct('obj_evolving', ['a' => 6, 'b' => 'w']), 'o' => new Out\Varchar()], options())->outValues();
 
         expect($values['o'])->toBe(['6w']);
     });
 
     it('should be able to read back a type altered before the session opened', function (): void {
-        $this->value(session(), 'select obj_evolving(1) from dual');
+        value(session(), 'select obj_evolving(1) from dual');
         schema()->run('alter type obj_evolving add attribute (b varchar2(10)) cascade');
 
-        $values = session()->execute("begin :o := obj_evolving(7, 'v'); end;", ['o' => new Out\Struct('obj_evolving')], $this->options())->outValues();
+        $values = session()->execute("begin :o := obj_evolving(7, 'v'); end;", ['o' => new Out\Struct('obj_evolving')], options())->outValues();
 
         expect($values['o'])->toBe([['A' => 7, 'B' => 'v']]);
     });
@@ -944,9 +944,9 @@ describe('unsupported attributes', function (): void {
     it('should not be able to read an attribute of a type v1 does not map', function (string $value, string $named): void {
         $session = session();
 
-        expect(fn (): array => $this->rows($session, "select $value as v from dual"))
+        expect(fn (): array => rows($session, "select $value as v from dual"))
             ->toThrow(UnsupportedException::class, $named)
-            ->and($this->value($session, 'select 1 from dual'))->toBe(1);
+            ->and(value($session, 'select 1 from dual'))->toBe(1);
     })->with([
         'a clob' => ["obj_lob_holder(1, to_clob('x'), null, null)", 'CLOB'],
         'an nclob' => ["obj_lob_holder(1, null, to_nclob('x'), null)", 'NCLOB'],
@@ -961,7 +961,7 @@ describe('unsupported attributes', function (): void {
         /** @var array<string, mixed> $holder */
         $session = session();
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_lob_holder', $holder), 'o' => new Out\Struct('obj_lob_holder')], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_lob_holder', $holder), 'o' => new Out\Struct('obj_lob_holder')], options()))
             ->toThrow(function (UnsupportedException $unsupportedException) use ($attribute): void {
                 expect($unsupportedException->getMessage())->toStartWith("Bind 'i', attribute $attribute: ")
                     ->toEndWith(' values in an Object or Collection are not supported yet.');
@@ -975,7 +975,7 @@ describe('unsupported attributes', function (): void {
     it('should not be able to bind a type with a ref or bfile attribute', function (string $type): void {
         $session = session();
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct($type, null), 'o' => new Out\Number()], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct($type, null), 'o' => new Out\Number()], options()))
             ->toThrow(function (UnsupportedException $unsupportedException): void {
                 expect($unsupportedException->getMessage())->toStartWith("Bind 'i': TDS type code");
             });
@@ -985,7 +985,7 @@ describe('unsupported attributes', function (): void {
         $values = session()->execute(
             'begin :o := :i; end;',
             ['i' => new In\Struct('obj_lob_holder', ['id' => 1, 'doc' => null, 'ndoc' => null, 'bin' => null]), 'o' => new Out\Struct('obj_lob_holder')],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['o'])->toBe([['ID' => 1, 'DOC' => null, 'NDOC' => null, 'BIN' => null]]);
@@ -994,7 +994,7 @@ describe('unsupported attributes', function (): void {
 
 describe('inheritance', function (): void {
     it('should be able to read a supertype instance in a supertype column', function (): void {
-        $rows = $this->rows(session(), 'select animal from obj_animals where id = 1');
+        $rows = rows(session(), 'select animal from obj_animals where id = 1');
 
         expect($rows)->toBe([['ANIMAL' => ['NAME' => 'cat']]]);
     });
@@ -1002,14 +1002,14 @@ describe('inheritance', function (): void {
     it('should not be able to read a subtype instance', function (): void {
         $session = session();
 
-        expect(fn (): array => $this->rows($session, 'select animal from obj_animals where id = 2'))
+        expect(fn (): array => rows($session, 'select animal from obj_animals where id = 2'))
             ->toThrow(UnsupportedException::class, 'OBJ_ANIMAL holds an instance of an object subtype');
     });
 
     it('should not be able to bind a subtype instance', function (): void {
         $session = session();
 
-        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_dog', ['name' => 'rex', 'breed' => 'lab']), 'o' => new Out\Number()], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_dog', ['name' => 'rex', 'breed' => 'lab']), 'o' => new Out\Number()], options()))
             ->toThrow(function (UnsupportedException $unsupportedException): void {
                 expect($unsupportedException->getMessage())->toStartWith("Bind 'i': ")
                     ->toContain('OBJ_DOG holds an instance of an object subtype');
@@ -1022,7 +1022,7 @@ describe('nested collections', function (): void {
         $values = session()->execute(
             'begin :o := :i; end;',
             ['i' => new In\Collection('obj_number_matrix', [[1, 2], [], null, [null]]), 'o' => new Out\Collection('obj_number_matrix')],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['o'])->toBe([[[1, 2], [], null, [null]]]);
@@ -1032,7 +1032,7 @@ describe('nested collections', function (): void {
         $values = session()->execute(
             'begin :o := :i; end;',
             ['i' => new In\Indexed('obj_kinds.t_point_map', [5 => ['x' => 1, 'y' => 2, 'label' => null], -1 => null]), 'o' => new Out\Indexed('obj_kinds.t_point_map')],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($values['o'])->toBe([[-1 => null, 5 => ['X' => 1, 'Y' => 2, 'LABEL' => null]]]);
@@ -1041,7 +1041,7 @@ describe('nested collections', function (): void {
     it('should not be able to bind an index by varchar2', function (Bindable $bind): void {
         $session = session();
 
-        expect(fn (): Response => $session->execute('begin :o := obj_kinds.string_map; end;', ['o' => $bind], $this->options()))
+        expect(fn (): Response => $session->execute('begin :o := obj_kinds.string_map; end;', ['o' => $bind], options()))
             ->toThrow(function (Exception $exception): void {
                 expect($exception)->toBeInstanceOf(OracleException::class)
                     ->and($exception->getMessage())->toContain('INDEX BY VARCHAR2');

@@ -20,6 +20,7 @@ abstract class TestCase extends BaseTestCase
 {
     use InteractsWithDatabase;
     use RefreshDatabase;
+    use InteractsWithTime;
 
     private static string | null $createdSchema = null;
 

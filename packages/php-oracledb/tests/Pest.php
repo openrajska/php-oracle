@@ -4,7 +4,9 @@ declare(strict_types = 1);
 
 use Pest\Expectation;
 use Rajska\Oracle\Database\Connection;
+use Rajska\Oracle\Database\Contracts\Driver\Cursor;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
+use Rajska\Oracle\Database\Driver\Options;
 use Rajska\Oracle\Database\Statement\Execution;
 
 /**
@@ -87,32 +89,16 @@ function kill(int $sid, bool $immediate = true): void
 }
 
 /**
- * A temporal value as the tests compare it: a date's fields with its signed
- * year, µs and zone (`+2026-03-01 10:00:00.000000 UTC`); an interval's fields
- * with its sign (`-0Y0M3DT4H5M6S.789000`); anything else as it is.
+ * A temporal value as the tests compare it: `+2026-03-01 10:00:00.000000 UTC`,
+ * `-0Y0M3DT4H5M6S.789000`; anything else as it is.
  */
 function temporalText(mixed $value): mixed
 {
-    return match (true) {
-        $value instanceof DateTimeImmutable => $value->format('X-m-d H:i:s.u e'),
-        $value instanceof DateInterval => sprintf(
-            '%s%dY%dM%dDT%dH%dM%dS.%06d',
-            $value->invert === 1 ? '-' : '+',
-            $value->y,
-            $value->m,
-            $value->d,
-            $value->h,
-            $value->i,
-            $value->s,
-            (int) round($value->f * 1e6),
-        ),
-        default => $value,
-    };
+    return test()->temporalText($value);
 }
 
 /**
- * Runs $test with PHP's default zone set to $zone. Sessions take the zone
- * when they are created, so each zone needs Pools of its own.
+ * Runs $test with PHP's default zone set to $zone.
  *
  * @template T
  *
@@ -122,12 +108,65 @@ function temporalText(mixed $value): mixed
  */
 function inTimeZone(string $zone, Closure $test): mixed
 {
-    $previous = date_default_timezone_get();
-    date_default_timezone_set($zone);
+    return test()->inTimeZone($zone, $test);
+}
 
-    try {
-        return $test();
-    } finally {
-        date_default_timezone_set($previous);
-    }
+/**
+ * Driver Options, with named arguments for the fields that differ from the
+ * defaults: `options(autocommit: false)`.
+ */
+function options(mixed ...$fields): Options
+{
+    return test()->options(...$fields);
+}
+
+/**
+ * The Cursor of a query run through a Driver Session.
+ *
+ * @param array<string, mixed> $binds
+ */
+function cursor(Session $connection, string $sql, array $binds = [], Options | null $options = null): Cursor
+{
+    return test()->cursor($connection, $sql, $binds, $options);
+}
+
+/**
+ * Every row of a query run through a Driver Session.
+ *
+ * @param array<string, mixed> $binds
+ *
+ * @return list<array<int|string, mixed>>
+ *
+ * @phpstan-impure
+ */
+function rows(Session $connection, string $sql, array $binds = [], Options | null $options = null): array
+{
+    return test()->rows($connection, $sql, $binds, $options);
+}
+
+/**
+ * The first column of the first row of a query run through a Driver
+ * Session, without Autocommit.
+ *
+ * @param array<string, mixed> $binds
+ */
+function value(Session $connection, string $sql, array $binds = []): mixed
+{
+    return test()->value($connection, $sql, $binds);
+}
+
+/**
+ * The SID of a Connection's or a Driver Session's database session.
+ */
+function sid(Connection | Session $connection): int
+{
+    return test()->sid($connection);
+}
+
+/**
+ * A decoded JSON value with its object keys sorted at every level.
+ */
+function sortedKeys(mixed $value): mixed
+{
+    return test()->sortedKeys($value);
 }

@@ -44,7 +44,7 @@ describe('running statements', function (): void {
         $value = 'bound-value-' . bin2hex(random_bytes(6));
         $sql = \sprintf($statement, $tag);
 
-        session()->execute($sql, ['v' => $value], $this->options());
+        session()->execute($sql, ['v' => $value], options());
 
         expect(otherSession()->select('select sql_text from v$sql where instr(sql_text, :tag) > 0', ['tag' => $tag])->value())->toBe($sql)
             ->and(otherSession()->select('select count(*) from v$sql where instr(sql_text, :value) > 0', ['value' => $value])->value())->toBe(0);
@@ -55,7 +55,7 @@ describe('running statements', function (): void {
     ]);
 
     it('should be able to run every kind of statement', function (string $sql, int $rowCount, bool $query): void {
-        $execution = session()->execute($sql, [], $this->options());
+        $execution = session()->execute($sql, [], options());
 
         expect($execution->rowCount())->toBe($rowCount)
             ->and($execution->cursor() instanceof Cursor)->toBe($query)
@@ -70,7 +70,7 @@ describe('running statements', function (): void {
     ]);
 
     it('should not be able to query with a statement that is not a query', function (string $sql): void {
-        expect(fn (): Response => session()->query($sql, [], $this->options()))
+        expect(fn (): Response => session()->query($sql, [], options()))
             ->toThrow(UsageException::class, 'select() runs a query, and this statement is not one; run it with run().')
             ->and('statement_rows')->toHaveRowCount(0);
     })->with([
@@ -80,7 +80,7 @@ describe('running statements', function (): void {
     ]);
 
     it('should not be able to run a statement with a fetch size out of range', function (int $fetchSize): void {
-        expect(fn (): Response => session()->execute('insert into statement_rows (id) values (1)', [], $this->options(fetchSize: $fetchSize)))
+        expect(fn (): Response => session()->execute('insert into statement_rows (id) values (1)', [], options(fetchSize: $fetchSize)))
             ->toThrow(UsageException::class, "'fetchSize' in \$options must be between 1 and 100000.")
             ->and('statement_rows')->toHaveRowCount(0);
     })->with([0, 100_001, 5_000_000_000]);
@@ -93,7 +93,7 @@ describe('rows', function (): void {
     });
 
     it('should be able to take the row shape and key case of the options', function (RowShape $rowShape, KeyCase $keyCase, array $expected): void {
-        $rows = $this->rows(session(), 'select 1 as one, 2 as "Two", 3 as "three" from dual', options: $this->options(rowShape: $rowShape, keyCase: $keyCase));
+        $rows = rows(session(), 'select 1 as one, 2 as "Two", 3 as "three" from dual', options: options(rowShape: $rowShape, keyCase: $keyCase));
 
         expect($rows)->toBe($expected);
     })->with([
@@ -103,7 +103,7 @@ describe('rows', function (): void {
     ]);
 
     it('should not be able to read repeated column names as assoc rows', function (string $sql, KeyCase $keyCase): void {
-        expect(fn (): Response => session()->execute($sql, [], $this->options(keyCase: $keyCase)))
+        expect(fn (): Response => session()->execute($sql, [], options(keyCase: $keyCase)))
             ->toThrow(function (UsageException $thrown) use ($sql): void {
                 expect($thrown->getMessage())->toContain('alias', 'RowShape::List')
                     ->and($thrown->sql())->toBe($sql);
@@ -114,16 +114,16 @@ describe('rows', function (): void {
     ]);
 
     it('should be able to read repeated column names as list rows', function (): void {
-        $rows = $this->rows(session(), 'select 1 as a, 2 as a from dual', options: $this->options(rowShape: RowShape::List));
+        $rows = rows(session(), 'select 1 as a, 2 as a from dual', options: options(rowShape: RowShape::List));
 
         expect($rows)->toBe([[1, 2]]);
     });
 
     it('should not be able to read a batch with a json value holding an oson id', function (): void {
-        $cursor = $this->cursor(
+        $cursor = cursor(
             session(),
             "select level n, case when level = 5 then (select data from statement_docs) else json('{}') end doc from dual connect by level <= 10",
-            options: $this->options(fetchSize: 3),
+            options: options(fetchSize: 3),
         );
         $cursor->fetchBatch();
 
@@ -131,10 +131,10 @@ describe('rows', function (): void {
     });
 
     it('refuses every read after one that failed, repeating its error', function (): void {
-        $cursor = $this->cursor(
+        $cursor = cursor(
             session(),
             "select level n, case when level = 5 then (select data from statement_docs) else json('{}') end doc from dual connect by level <= 10",
-            options: $this->options(fetchSize: 3),
+            options: options(fetchSize: 3),
         );
         $cursor->fetchBatch();
 
@@ -146,7 +146,7 @@ describe('rows', function (): void {
 
 describe('column descriptions', function (): void {
     it('should be able to describe every scalar field of an empty result', function (): void {
-        $cursor = $this->cursor(session(), <<<'SQL'
+        $cursor = cursor(session(), <<<'SQL'
             select i.id, i.price, i.name, i.created_at, i.rowid,
                    cast(null as number) unconstrained, cast(null as float(53)) float53,
                    cast(null as char(5)) ch, cast(null as nchar(5)) nch, cast(null as nvarchar2(10)) nv,
@@ -191,7 +191,7 @@ describe('column descriptions', function (): void {
 
     it('should be able to describe json vector object collection cursor and bfile fields', function (): void {
         $schema = strtoupper($this->config()->user);
-        $cursor = $this->cursor(session(), <<<'SQL'
+        $cursor = cursor(session(), <<<'SQL'
             select cast(null as json) j,
                    to_vector('[1,2,3]', 3, float32) v, to_vector('[1,2]', *, *) flexible,
                    to_vector('[10,[1],[1.0]]', 10, float64, sparse) sparse,
@@ -215,10 +215,10 @@ describe('column descriptions', function (): void {
     });
 
     it('should be able to describe long columns in the key case of the options', function (): void {
-        $cursor = $this->cursor(
+        $cursor = cursor(
             session(),
             'select t.text, b.bytes from statement_longs t cross join statement_long_raws b',
-            options: $this->options(keyCase: KeyCase::Lower),
+            options: options(keyCase: KeyCase::Lower),
         );
 
         $columns = $cursor->columns();
@@ -244,7 +244,7 @@ describe('closing the connection', function (): void {
 
         $connection->close();
 
-        expect(fn (): mixed => $connection->$run('select 1 from dual', [], $this->options()))->toThrow(UsageException::class, 'The Connection is closed.');
+        expect(fn (): mixed => $connection->$run('select 1 from dual', [], options()))->toThrow(UsageException::class, 'The Connection is closed.');
     })->with(['execute', 'query']);
 
     it('should not be able to run many rows', function (): void {
@@ -252,7 +252,7 @@ describe('closing the connection', function (): void {
 
         $connection->close();
 
-        expect(fn (): ArrayDml => $connection->executeMany('insert into statement_rows (id) values (:id)', [['id' => 1]], $this->options()))
+        expect(fn (): ArrayDml => $connection->executeMany('insert into statement_rows (id) values (:id)', [['id' => 1]], options()))
             ->toThrow(UsageException::class, 'The Connection is closed.');
     });
 
@@ -268,7 +268,7 @@ describe('closing the connection', function (): void {
 
     it('should not be able to read a cursor with rows left', function (string $read): void {
         $connection = session(...$this->ownPool());
-        $cursor = $this->cursor($connection, 'select level as n from dual connect by level <= 3', options: $this->options(fetchSize: 1));
+        $cursor = cursor($connection, 'select level as n from dual connect by level <= 3', options: options(fetchSize: 1));
         $cursor->fetchBatch();
 
         $connection->close();
@@ -278,7 +278,7 @@ describe('closing the connection', function (): void {
 
     it('should not be able to read a ref cursor', function (string $read): void {
         $connection = session(...$this->ownPool());
-        $cursor = $connection->execute('begin open :o for select level as n from dual connect by level <= 3; end;', ['o' => new Out\RefCursor()], $this->options())->outValues()['o'][0] ?? null;
+        $cursor = $connection->execute('begin open :o for select level as n from dual connect by level <= 3; end;', ['o' => new Out\RefCursor()], options())->outValues()['o'][0] ?? null;
         assert($cursor instanceof Cursor);
 
         $connection->close();
@@ -288,7 +288,7 @@ describe('closing the connection', function (): void {
 
     it('should not be able to read a nested cursor', function (string $read): void {
         $connection = session(...$this->ownPool());
-        $cursor = $this->cursor($connection, 'select cursor(select level as n from dual connect by level <= 3) as rows_of from dual')->fetchBatch()[0]['ROWS_OF'] ?? null;
+        $cursor = cursor($connection, 'select cursor(select level as n from dual connect by level <= 3) as rows_of from dual')->fetchBatch()[0]['ROWS_OF'] ?? null;
         assert($cursor instanceof Cursor);
 
         $connection->close();
@@ -301,7 +301,7 @@ describe('closing the connection', function (): void {
         [$result] = $connection->execute(
             'declare c sys_refcursor; begin open c for select level as n from dual connect by level <= 3; dbms_sql.return_result(c); end;',
             [],
-            $this->options(),
+            options(),
         )->implicitResults();
 
         $connection->close();
@@ -311,7 +311,7 @@ describe('closing the connection', function (): void {
 
     it('should not be able to read a lob', function (string $read): void {
         $connection = session(...$this->ownPool());
-        $lob = $this->cursor($connection, "select to_clob('text') as c from dual")->fetchBatch()[0]['C'] ?? null;
+        $lob = cursor($connection, "select to_clob('text') as c from dual")->fetchBatch()[0]['C'] ?? null;
         assert($lob instanceof Locator);
 
         $connection->close();
@@ -324,7 +324,7 @@ describe('failing statements', function (): void {
     it('should not be able to insert a duplicate key', function (): void {
         $sql = "insert into statement_codes (id, code) values (1, 'duplicate')";
 
-        expect(fn (): Response => session()->execute($sql, [], $this->options()))
+        expect(fn (): Response => session()->execute($sql, [], options()))
             ->toThrow(function (UniqueViolationException $thrown) use ($sql): void {
                 expect($thrown->getCode())->toBe(1)
                     ->and($thrown->getMessage())->toStartWith('ORA-00001')
@@ -335,9 +335,9 @@ describe('failing statements', function (): void {
 
     it('keeps the ora 03301 line and the bound value out of a unique violation', function (): void {
         $connection = session(...$this->ownPool());
-        $connection->execute('insert into statement_codes (id, code) values (:id, :code)', ['id' => 2, 'code' => 'zq39secret'], $this->options(autocommit: false));
+        $connection->execute('insert into statement_codes (id, code) values (:id, :code)', ['id' => 2, 'code' => 'zq39secret'], options(autocommit: false));
 
-        expect(fn (): Response => $connection->execute('insert into statement_codes (id, code) values (:id, :code)', ['id' => 3, 'code' => 'zq39secret'], $this->options(autocommit: false)))
+        expect(fn (): Response => $connection->execute('insert into statement_codes (id, code) values (:id, :code)', ['id' => 3, 'code' => 'zq39secret'], options(autocommit: false)))
             ->toThrow(function (UniqueViolationException $thrown): void {
                 expect($thrown->getMessage())->toStartWith('ORA-00001')
                     ->not->toContain('ORA-03301')
@@ -346,7 +346,7 @@ describe('failing statements', function (): void {
     });
 
     it('should not be able to run invalid sql', function (string $sql, int $code, int $offset): void {
-        expect(fn (): Response => session()->execute($sql, [], $this->options()))
+        expect(fn (): Response => session()->execute($sql, [], options()))
             ->toThrow(function (QueryException $thrown) use ($sql, $code, $offset): void {
                 expect($thrown::class)->toBe(QueryException::class)
                     ->and($thrown->getCode())->toBe($code)
@@ -361,25 +361,25 @@ describe('failing statements', function (): void {
 
 describe('compilation warnings', function (): void {
     it('should be able to warn of a unit that compiles with errors', function (): void {
-        $execution = session()->execute('create or replace procedure invalid_unit is begin no_such_thing; end;', [], $this->options());
+        $execution = session()->execute('create or replace procedure invalid_unit is begin no_such_thing; end;', [], options());
 
         expect($execution->warning())->toContain('compilation errors');
     });
 
     it('should be able to warn again when the same unit compiles with errors again', function (): void {
         $connection = session();
-        $connection->execute('create or replace procedure invalid_unit is begin no_such_thing; end;', [], $this->options());
+        $connection->execute('create or replace procedure invalid_unit is begin no_such_thing; end;', [], options());
 
-        $execution = $connection->execute('create or replace procedure invalid_unit is begin no_such_thing; end;', [], $this->options());
+        $execution = $connection->execute('create or replace procedure invalid_unit is begin no_such_thing; end;', [], options());
 
         expect($execution->warning())->toContain('compilation errors');
     });
 
     it('gives no warning for the statement after a compilation error', function (string $sql): void {
         $connection = session();
-        $connection->execute('create or replace procedure invalid_unit is begin no_such_thing; end;', [], $this->options());
+        $connection->execute('create or replace procedure invalid_unit is begin no_such_thing; end;', [], options());
 
-        $execution = $connection->execute($sql, [], $this->options());
+        $execution = $connection->execute($sql, [], options());
 
         expect($execution->warning())->toBeNull();
     })->with([

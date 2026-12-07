@@ -90,7 +90,7 @@ describe('binding rows', function (): void {
         session()->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :qty)', [
             ['id' => 1, 'code' => 'one', 'qty' => 10],
             ['QTY' => 20, 'Id' => 2, 'code' => 'two'],
-        ], $this->options());
+        ], options());
 
         expect(otherSession()->select('select id, code, qty from batch_rows order by id')->all())
             ->toBe([['ID' => 1, 'CODE' => 'one', 'QTY' => 10], ['ID' => 2, 'CODE' => 'two', 'QTY' => 20]]);
@@ -102,7 +102,7 @@ describe('binding rows', function (): void {
             ['text' => str_repeat('é', 20000), 'length' => new Out\Number()],
             ['text' => '', 'length' => new Out\Number()],
             ['text' => null, 'length' => new Out\Number()],
-        ], $this->options());
+        ], options());
 
         expect($arrayDml->outValues())->toBe(['length' => [[5], [20000], [null], [null]]]);
     });
@@ -112,7 +112,7 @@ describe('binding rows', function (): void {
             ['id' => 1, 'qty' => null, 'note' => null],
             ['id' => 2.0, 'qty' => 5, 'note' => null],
             ['id' => 3, 'qty' => null, 'note' => null],
-        ], $this->options());
+        ], options());
 
         expect(otherSession()->select('select id, qty, note from tx_rows order by id')->all())
             ->toBe([['ID' => 1, 'QTY' => null, 'NOTE' => null], ['ID' => 2, 'QTY' => 5, 'NOTE' => null], ['ID' => 3, 'QTY' => null, 'NOTE' => null]]);
@@ -123,7 +123,7 @@ describe('binding rows', function (): void {
             ['n' => 1, 'copy' => new Out\Number()],
             ['n' => 0.1, 'copy' => new Out\Number()],
             ['n' => null, 'copy' => new Out\Number()],
-        ], $this->options());
+        ], options());
 
         expect($arrayDml->outValues())->toBe(['copy' => [[1], ['0.1'], [null]]]);
     });
@@ -148,7 +148,7 @@ describe('binding rows', function (): void {
                 'map' => new In\Indexed('dml_object.t_number_map', [-3 => 3]),
                 'sum' => new Out\Number(),
             ],
-        ], $this->options());
+        ], options());
 
         expect($arrayDml->outValues())->toBe([
             'point' => [[['X' => 2, 'Y' => 3, 'LABEL' => 'p1']], [['X' => 3, 'Y' => 4, 'LABEL' => 'p2']], [['X' => 4, 'Y' => 5, 'LABEL' => 'p3']]],
@@ -172,7 +172,7 @@ describe('binding rows', function (): void {
             ],
         ];
 
-        expect(fn (): ArrayDml => session()->executeMany('begin dml_object.move_point(:point, 1, 2); :sum := dml_object.sum_numbers(:numbers) + dml_object.sum_map(:map); end;', $rows, $this->options()))
+        expect(fn (): ArrayDml => session()->executeMany('begin dml_object.move_point(:point, 1, 2); :sum := dml_object.sum_numbers(:numbers) + dml_object.sum_map(:map); end;', $rows, options()))
             ->toThrow(UsageException::class, "Row 1, bind 'point': InOut\\Struct('dml_polygon'), but row 0 made the column InOut\\Struct('dml_point');");
     });
 });
@@ -193,7 +193,7 @@ describe('failing rows', function (): void {
             ['id' => 10, 'code' => 'c10', 'qty' => 10],
         ];
 
-        expect(fn (): ArrayDml => session()->executeMany($sql, $rows, $this->options()))
+        expect(fn (): ArrayDml => session()->executeMany($sql, $rows, options()))
             ->toThrow(function (ArrayDmlFailedException $thrown) use ($sql): void {
                 [$duplicateId, $missingCode, $negativeQty] = $thrown->rows();
 
@@ -214,20 +214,20 @@ describe('failing rows', function (): void {
         $connection = session();
         $rows = [['id' => 1, 'code' => 'c1', 'qty' => 1], ['id' => 2, 'code' => 'c2', 'qty' => 2], ['id' => 1, 'code' => 'c3', 'qty' => 3]];
 
-        expect(fn (): ArrayDml => $connection->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :qty)', $rows, $this->options()))
+        expect(fn (): ArrayDml => $connection->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :qty)', $rows, options()))
             ->toThrow(ArrayDmlFailedException::class)
-            ->and($this->value($connection, 'select count(*) from batch_rows'))->toBe(0);
+            ->and(value($connection, 'select count(*) from batch_rows'))->toBe(0);
     });
 
     it('keeps the earlier work of a transaction uncommitted when rows fail', function (): void {
         $rows = [['id' => 1, 'code' => 'c1', 'qty' => 1], ['id' => 1, 'code' => 'c2', 'qty' => 2]];
         $connection = session();
-        $connection->execute('insert into tx_rows (id) values (1)', [], $this->options(autocommit: false));
+        $connection->execute('insert into tx_rows (id) values (1)', [], options(autocommit: false));
 
-        expect(fn (): ArrayDml => $connection->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :qty)', $rows, $this->options(autocommit: false)))
+        expect(fn (): ArrayDml => $connection->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :qty)', $rows, options(autocommit: false)))
             ->toThrow(ArrayDmlFailedException::class)
-            ->and($this->value($connection, 'select count(*) from batch_rows'))->toBe(0)
-            ->and($this->value($connection, 'select count(*) from tx_rows'))->toBe(1)
+            ->and(value($connection, 'select count(*) from batch_rows'))->toBe(0)
+            ->and(value($connection, 'select count(*) from tx_rows'))->toBe(1)
             ->and('tx_rows')->toHaveRowCount(0);
     });
 
@@ -239,7 +239,7 @@ describe('failing rows', function (): void {
             ['id' => 4, 'code' => 'c1', 'qty' => 4],
         ];
 
-        expect(fn (): ArrayDml => session()->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :qty)', $rows, $this->options()))
+        expect(fn (): ArrayDml => session()->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :qty)', $rows, options()))
             ->toThrow(function (ArrayDmlFailedException $thrown): void {
                 [$duplicateId, $duplicateCode] = $thrown->rows();
 
@@ -254,9 +254,9 @@ describe('failing rows', function (): void {
         $connection = session();
         $rows = [['id' => 1], ['id' => 2], ['id' => 1], ['id' => 3]];
 
-        expect(fn (): ArrayDml => $connection->executeMany('begin insert into tx_rows (id) values (:id); end;', $rows, $this->options(autocommit: $autocommit)))
+        expect(fn (): ArrayDml => $connection->executeMany('begin insert into tx_rows (id) values (:id); end;', $rows, options(autocommit: $autocommit)))
             ->toThrow(UniqueViolationException::class, 'ORA-00001: ')
-            ->and($this->value($connection, 'select count(*) from tx_rows'))->toBe(0);
+            ->and(value($connection, 'select count(*) from tx_rows'))->toBe(0);
     })->with(['under autocommit' => [true], 'inside a transaction' => [false]]);
 
     it('applies nothing when more rows fail than the server lists', function (): void {
@@ -264,12 +264,12 @@ describe('failing rows', function (): void {
         // One shared array for every failing row: little memory.
         $rows = [['id' => 1, 'code' => 'c1', 'qty' => 1], ...array_fill(0, 65536, ['id' => 2, 'code' => 'c2', 'qty' => -1])];
 
-        expect(fn (): ArrayDml => $connection->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :qty)', $rows, $this->options()))
+        expect(fn (): ArrayDml => $connection->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :qty)', $rows, options()))
             ->toThrow(function (QueryException $thrown): void {
                 expect($thrown)->not->toBeInstanceOf(ArrayDmlFailedException::class)
                     ->and($thrown->getMessage())->toBe('65536 of 65537 rows failed, more than the 65535 the server lists; none was applied.');
             })
-            ->and($this->value($connection, 'select count(*) from batch_rows'))->toBe(0);
+            ->and(value($connection, 'select count(*) from batch_rows'))->toBe(0);
     });
 });
 
@@ -279,7 +279,7 @@ describe('returning values', function (): void {
             ['id' => 1, 'tenfold' => new Out\Number()],
             ['id' => 2, 'tenfold' => new Out\Number()],
             ['id' => 3, 'tenfold' => new Out\Number()],
-        ], $this->options());
+        ], options());
 
         expect($inserted->rowCount())->toBe(3)
             ->and($inserted->outValues())->toBe(['tenfold' => [[10], [20], [30]]]);
@@ -292,13 +292,13 @@ describe('returning values', function (): void {
             ['id' => 2, 'code' => 'c2', 'qty' => 2],
             ['id' => 3, 'code' => 'c3', 'qty' => 3],
             ['id' => 4, 'code' => 'c4', 'qty' => 4],
-        ], $this->options());
+        ], options());
 
         $updated = $connection->executeMany('update batch_rows set qty = qty + 1 where id >= :low returning id into :ids', [
             ['low' => 3, 'ids' => new Out\Number()],
             ['low' => 9, 'ids' => new Out\Number()],
             ['low' => 1, 'ids' => new Out\Number()],
-        ], $this->options());
+        ], options());
 
         [$first, $second, $third] = $updated->outValues()['ids'] ?? [];
         expect($updated->rowCount())->toBe(6)
@@ -313,7 +313,7 @@ describe('returning values', function (): void {
             ['id' => 3, 't' => new Out\Clob(), 'b' => new Out\Blob()],
             ['id' => 0, 't' => new Out\Clob(), 'b' => new Out\Blob()],
             ['id' => 2, 't' => new Out\Clob(), 'b' => new Out\Blob()],
-        ], $this->options(autocommit: false));
+        ], options(autocommit: false));
 
         [[$text], [$nullText], $noText, [$emptyText]] = $lobs->outValues()['t'] ?? [];
         [[$bytes], [$nullBytes], $noBytes, [$emptyBytes]] = $lobs->outValues()['b'] ?? [];
@@ -335,7 +335,7 @@ describe('returning values', function (): void {
             ['id' => 2, 'center' => new Out\Struct('dml_point'), 'tags' => new Out\Collection('dml_tags')],
             ['id' => 0, 'center' => new Out\Struct('dml_point'), 'tags' => new Out\Collection('dml_tags')],
             ['id' => 3, 'center' => new Out\Struct('dml_point'), 'tags' => new Out\Collection('dml_tags')],
-        ], $this->options(autocommit: false));
+        ], options(autocommit: false));
 
         expect($shapes->rowCount())->toBe(3)
             ->and($shapes->outValues())->toBe([
@@ -349,7 +349,7 @@ describe('returning values', function (): void {
             ['n' => 1, 'doubled' => new Out\Number(), 'prefix' => 'a', 'name' => new Out\Varchar()],
             ['n' => 2, 'doubled' => new Out\Number(), 'prefix' => 'b', 'name' => new Out\Varchar()],
             ['n' => 3, 'doubled' => new Out\Number(), 'prefix' => 'c', 'name' => new Out\Varchar()],
-        ], $this->options());
+        ], options());
 
         expect($arrayDml->rowCount())->toBe(0)
             ->and($arrayDml->outValues())->toBe(['doubled' => [[2], [4], [6]], 'name' => [['a1'], ['b2'], ['c3']]]);
@@ -359,7 +359,7 @@ describe('returning values', function (): void {
 describe('refusals', function (): void {
     it('should not be able to run rows with a mistake', function (string $sql, array $rows, string $message): void {
         // @phpstan-ignore argument.type (what a caller without static analysis may pass)
-        expect(fn (): ArrayDml => session()->executeMany($sql, $rows, $this->options()))->toThrow(UsageException::class, $message);
+        expect(fn (): ArrayDml => session()->executeMany($sql, $rows, options()))->toThrow(UsageException::class, $message);
     })->with([
         'different keys' => [
             'insert into batch_rows (id, code, qty) values (:id, :code, :qty)',
@@ -429,7 +429,7 @@ describe('refusals', function (): void {
     ]);
 
     it('should not be able to bind a placeholder written twice', function (): void {
-        expect(fn (): ArrayDml => session()->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :id)', [['id' => 1, 'code' => 'a']], $this->options()))
+        expect(fn (): ArrayDml => session()->executeMany('insert into batch_rows (id, code, qty) values (:id, :code, :id)', [['id' => 1, 'code' => 'a']], options()))
             ->toThrow(UnsupportedException::class, 'runMany() cannot bind a placeholder written more than once in the SQL yet; give each occurrence a name of its own.');
     });
 
@@ -437,8 +437,8 @@ describe('refusals', function (): void {
         $connection = session();
         $block = 'declare c sys_refcursor; begin insert into tx_rows (id) values (:id); open c for select :id from dual; dbms_sql.return_result(c); end;';
 
-        expect(fn (): ArrayDml => $connection->executeMany($block, [['id' => 1], ['id' => 2]], $this->options(autocommit: $autocommit)))
+        expect(fn (): ArrayDml => $connection->executeMany($block, [['id' => 1], ['id' => 2]], options(autocommit: $autocommit)))
             ->toThrow(UsageException::class, "runMany() cannot return Implicit results (DBMS_SQL.RETURN_RESULT); run the block with run() for each row. The block's rows are undone.")
-            ->and($this->value($connection, 'select count(*) from tx_rows'))->toBe(0);
+            ->and(value($connection, 'select count(*) from tx_rows'))->toBe(0);
     })->with(['under autocommit' => [true], 'inside a transaction' => [false]]);
 });

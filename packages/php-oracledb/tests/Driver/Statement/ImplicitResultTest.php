@@ -54,7 +54,7 @@ beforeEach(function (): void {
 
 describe('implicit results', function (): void {
     it('should be able to read the implicit results of a block in order', function (): void {
-        $execution = session()->execute('begin implicit_results(:n); end;', ['n' => 4], $this->options());
+        $execution = session()->execute('begin implicit_results(:n); end;', ['n' => 4], options());
 
         [$items, $categories] = $execution->implicitResults();
 
@@ -74,14 +74,14 @@ describe('implicit results', function (): void {
         $execution = session()->execute(
             'begin implicit_results(:n); select count(*) into :total from implicit_items; end;',
             ['n' => 4, 'total' => new Out\Number()],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['total' => [10]]);
     });
 
     it('should be able to read the implicit results interleaved', function (): void {
-        [$items, $categories] = session()->execute('begin implicit_results(:n); end;', ['n' => 4], $this->options(fetchSize: 2))->implicitResults();
+        [$items, $categories] = session()->execute('begin implicit_results(:n); end;', ['n' => 4], options(fetchSize: 2))->implicitResults();
         $categories->fetchBatch();
         $items->fetchBatch();
 
@@ -94,18 +94,18 @@ describe('implicit results', function (): void {
 
     it('should be able to read an implicit result after its execution is dropped', function (): void {
         $connection = session();
-        $categories = $connection->execute('begin implicit_results(:n); end;', ['n' => 3], $this->options())->implicitResults()[1] ?? null;
+        $categories = $connection->execute('begin implicit_results(:n); end;', ['n' => 3], options())->implicitResults()[1] ?? null;
         assert($categories !== null);
 
         $rows = $categories->fetchBatch();
 
         expect($rows)->toBe([['ID' => 1, 'NAME' => 'Plain'], ['ID' => 2, 'NAME' => 'Ação'], ['ID' => 3, 'NAME' => 'Café'], ['ID' => 4, 'NAME' => 'Straße'], ['ID' => 5, 'NAME' => '日本']])
-            ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
+            ->and(value($connection, 'select 1 from dual'))->toBe(1);
     });
 
     it('gives no implicit results for a statement without return result', function (string $sql, array $binds): void {
         /** @var array<string, mixed> $binds */
-        $results = session()->execute($sql, $binds, $this->options())->implicitResults();
+        $results = session()->execute($sql, $binds, options())->implicitResults();
 
         expect($results)->toBeEmpty();
     })->with([
@@ -117,7 +117,7 @@ describe('implicit results', function (): void {
     it('frees the implicit results of a block that raises after returning them', function (): void {
         $connection = session(statementCacheSize: 0);
 
-        expect(fn (): Response => $connection->execute("begin implicit_results(3); raise_application_error(-20056, 'after the results'); end;", [], $this->options()))
+        expect(fn (): Response => $connection->execute("begin implicit_results(3); raise_application_error(-20056, 'after the results'); end;", [], options()))
             ->toThrow(function (QueryException $thrown): void {
                 expect($thrown->getCode())->toBe(20056);
             })
@@ -129,7 +129,7 @@ describe('implicit results', function (): void {
         $execution = $connection->execute(
             'declare c sys_refcursor; begin open c for select id as dropped_unread from implicit_categories; dbms_sql.return_result(c); end;',
             [],
-            $this->options(),
+            options(),
         );
 
         unset($execution);
@@ -138,7 +138,7 @@ describe('implicit results', function (): void {
     });
 
     it('should be able to give the implicit results the options of the execution', function (): void {
-        $options = $this->options(
+        $options = options(
             fetchSize: 3,
             values: new ValueMapping(numbers: NumberMode::Float),
             rowShape: RowShape::List,

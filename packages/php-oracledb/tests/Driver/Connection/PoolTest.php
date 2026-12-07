@@ -44,11 +44,11 @@ describe('pools', function (): void {
 
     it('opens another pool for another field of the pool key', function (string $field, int $value): void {
         $fields = $this->ownPool() + ['maxConnections' => 1, 'acquireTimeout' => 0.25];
-        $sid = $this->sid(session(...$fields));
+        $sid = sid(session(...$fields));
 
         $other = session(...[$field => $value] + $fields);
 
-        expect($this->sid($other))->not->toBe($sid);
+        expect(sid($other))->not->toBe($sid);
     })->with([
         ['statementCacheSize', 7],
         ['pingInterval', 30],

@@ -79,7 +79,7 @@ dataset('ever longer texts', [
 
 describe('plain binds', function (): void {
     it('should be able to bind a plain value as its inferred type', function (mixed $value, string $dump): void {
-        $dumped = $this->value(session(), 'select dump(:v) from dual', ['v' => $value]);
+        $dumped = value(session(), 'select dump(:v) from dual', ['v' => $value]);
 
         expect($dumped)->toBe($dump);
     })->with([
@@ -106,7 +106,7 @@ describe('plain binds', function (): void {
     ]);
 
     it('should be able to read a plain value back', function (mixed $value, mixed $read): void {
-        $readBack = $this->value(session(), 'select :v from dual', ['v' => $value]);
+        $readBack = value(session(), 'select :v from dual', ['v' => $value]);
 
         expect($readBack)->toBe($read);
     })->with([
@@ -131,7 +131,7 @@ describe('plain binds', function (): void {
     ]);
 
     it('should be able to test a bool as a condition', function (bool $value, string $truth): void {
-        $tested = $this->value(session(), "select case when :v then 'true' else 'false' end from dual", ['v' => $value]);
+        $tested = value(session(), "select case when :v then 'true' else 'false' end from dual", ['v' => $value]);
 
         expect($tested)->toBe($truth);
     })->with([
@@ -153,11 +153,11 @@ describe('plain binds', function (): void {
                    insert into bind_lobs (id, text_value) values (1, :v);
                  end;",
             ['v' => $value, 'type' => new Out\Varchar()],
-            $this->options(),
+            options(),
         )->outValues();
 
         expect($bound)->toBe(['type' => [$type]])
-            ->and(readLob($this->value($connection, 'select text_value from bind_lobs')))->toBe($value);
+            ->and(readLob(value($connection, 'select text_value from bind_lobs')))->toBe($value);
     })->with([
         [4000, 'VARCHAR2'],
         [4001, 'VARCHAR2'],
@@ -167,7 +167,7 @@ describe('plain binds', function (): void {
     ]);
 
     it('should be able to bind a float as the exact number its shortest text shows', function (float $float, string $literal): void {
-        $equal = $this->value(session(), "select case when cast(:f as number) = $literal then 1 else 0 end from dual", ['f' => $float]);
+        $equal = value(session(), "select case when cast(:f as number) = $literal then 1 else 0 end from dual", ['f' => $float]);
 
         expect($equal)->toBe(1);
     })->with([
@@ -184,7 +184,7 @@ describe('plain binds', function (): void {
         $execution = session()->execute(
             'begin :Total := :a + :b; :Echo := to_char(:b) || :a; end;',
             ['B' => 2, 'echo' => new Out\Varchar(), 'TOTAL' => new Out\Number(), 'a' => 40],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['echo' => ['240'], 'TOTAL' => [42]]);
@@ -194,40 +194,40 @@ describe('plain binds', function (): void {
 describe('the statement cache', function (): void {
     it('should be able to bind values of different types to one sql text', function (): void {
         $connection = session(statementCacheSize: 20);
-        $sid = $this->sid($connection);
+        $sid = sid($connection);
         $sql = 'select :v from dual';
 
         $read = [
-            $this->value($connection, $sql, ['v' => 1]),
-            $this->value($connection, $sql, ['v' => 'x']),
-            $this->value($connection, $sql, ['v' => 2]),
-            $this->value($connection, $sql, ['v' => 'y']),
-            $this->value($connection, $sql, ['v' => 2.5]),
-            $this->value($connection, $sql, ['v' => null]),
-            $this->value($connection, $sql, ['v' => 3]),
-            $this->value($connection, $sql, ['v' => Color::Green]),
-            $this->value($connection, $sql, ['v' => Priority::High]),
-            $this->value($connection, $sql, ['v' => 'z']),
+            value($connection, $sql, ['v' => 1]),
+            value($connection, $sql, ['v' => 'x']),
+            value($connection, $sql, ['v' => 2]),
+            value($connection, $sql, ['v' => 'y']),
+            value($connection, $sql, ['v' => 2.5]),
+            value($connection, $sql, ['v' => null]),
+            value($connection, $sql, ['v' => 3]),
+            value($connection, $sql, ['v' => Color::Green]),
+            value($connection, $sql, ['v' => Priority::High]),
+            value($connection, $sql, ['v' => 'z']),
         ];
 
         expect($read)->toBe([1, 'x', 2, 'y', '2.5', null, 3, 'green', 2, 'z'])
-            ->and($this->sid($connection))->toBe($sid);
+            ->and(sid($connection))->toBe($sid);
     });
 
     it('should be able to bind ever longer text to one sql text', function (int $shorter, int $longer): void {
         $connection = session(statementCacheSize: 20);
-        $this->value($connection, 'select :v from dual', ['v' => str_repeat('x', $shorter)]);
+        value($connection, 'select :v from dual', ['v' => str_repeat('x', $shorter)]);
 
-        $read = $this->value($connection, 'select :v from dual', ['v' => str_repeat('x', $longer)]);
+        $read = value($connection, 'select :v from dual', ['v' => str_repeat('x', $longer)]);
 
         expect($read)->toBe(str_repeat('x', $longer));
     })->with('ever longer texts');
 
     it('should be able to bind ever longer varchar binds to one sql text', function (int $shorter, int $longer): void {
         $connection = session(statementCacheSize: 20);
-        $this->value($connection, 'select :v from dual', ['v' => new In\Varchar(str_repeat('x', $shorter))]);
+        value($connection, 'select :v from dual', ['v' => new In\Varchar(str_repeat('x', $shorter))]);
 
-        $read = $this->value($connection, 'select :v from dual', ['v' => new In\Varchar(str_repeat('x', $longer))]);
+        $read = value($connection, 'select :v from dual', ['v' => new In\Varchar(str_repeat('x', $longer))]);
 
         expect($read)->toBe(str_repeat('x', $longer));
     })->with('ever longer texts');
@@ -236,7 +236,7 @@ describe('the statement cache', function (): void {
 describe('bind mistakes', function (): void {
     it('should not be able to execute a bind mistake', function (array $binds, string $sql, string $fix): void {
         // @phpstan-ignore argument.type (the mistake is the point)
-        expect(fn (): Response => session()->execute($sql, $binds, $this->options()))->toThrow(function (UsageException $thrown) use ($fix, $sql): void {
+        expect(fn (): Response => session()->execute($sql, $binds, options()))->toThrow(function (UsageException $thrown) use ($fix, $sql): void {
             expect($thrown->getMessage())->toContain($fix)
                 ->and($thrown->sql())->toBe($sql);
         });
@@ -289,11 +289,11 @@ describe('bind mistakes', function (): void {
             }
         };
 
-        expect(fn (): Response => $connection->execute('select :v from dual', ['v' => $value], $this->options()))
+        expect(fn (): Response => $connection->execute('select :v from dual', ['v' => $value], options()))
             ->toThrow(function (DomainException $caught) use ($thrown): void {
                 expect($caught)->toBe($thrown);
             })
-            ->and($this->value($connection, 'select :v from dual', ['v' => 1]))->toBe(1);
+            ->and(value($connection, 'select :v from dual', ['v' => 1]))->toBe(1);
     });
 });
 

@@ -69,7 +69,7 @@ describe('lob binds', function (): void {
                    :i_null := case when :i is null then 1 else 0 end;
                  end;",
             [...$binds, 'i_null' => new Out\Number()],
-            $this->options(),
+            options(),
         );
 
         ['o' => [$out], 'io' => [$inOut], 'i_null' => $inIsNull] = $execution->outValues();
@@ -97,7 +97,7 @@ describe('lob binds', function (): void {
                    p(:i, :o, :io);
                  end;",
             $binds,
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['o' => [null], 'io' => [null]]);
@@ -114,7 +114,7 @@ describe('lob binds', function (): void {
         $execution = session()->execute(
             "begin :changed := :changed || 'end'; :bytes := :bytes; end;",
             ['changed' => new InOut\Clob($text), 'bytes' => new InOut\Blob(stream($binary))],
-            $this->options(),
+            options(),
         );
 
         ['changed' => [$changed], 'bytes' => [$bytes]] = $execution->outValues();
@@ -124,13 +124,13 @@ describe('lob binds', function (): void {
 
     it('should be able to read a lob given back from a lob bind while it is held', function (): void {
         $connection = session();
-        [$out] = $connection->execute('begin :o := :i; end;', ['i' => new In\Clob('kept'), 'o' => new Out\Clob()], $this->options())->outValues()['o'];
-        $cursor = $connection->execute('select :b as b from dual', ['b' => new In\Blob("\x01\x02")], $this->options())->cursor();
+        [$out] = $connection->execute('begin :o := :i; end;', ['i' => new In\Clob('kept'), 'o' => new Out\Clob()], options())->outValues()['o'];
+        $cursor = $connection->execute('select :b as b from dual', ['b' => new In\Blob("\x01\x02")], options())->cursor();
         assert($cursor instanceof Cursor);
         [$row] = $cursor->fetchBatch();
 
-        $connection->execute('begin :n := 1; end;', ['n' => new Out\Number()], $this->options());
-        $this->value($connection, 'select 1 from dual');
+        $connection->execute('begin :n := 1; end;', ['n' => new Out\Number()], options());
+        value($connection, 'select 1 from dual');
 
         expect(read($out))->toBe('kept')
             ->and(read($row['B'] ?? null))->toBe("\x01\x02");
@@ -144,15 +144,15 @@ describe('large lobs', function (): void {
         $connection->execute(
             "insert into lob_binds (id, label, text_value, binary_value) values (100, 'written', :t, :b)",
             ['t' => new In\Clob(largeText()), 'b' => new In\Blob(largeBinary())],
-            $this->options(autocommit: false),
+            options(autocommit: false),
         );
 
-        expect($this->rows($connection, <<<'SQL'
+        expect(rows($connection, <<<'SQL'
             select dbms_lob.compare(w.text_value, r.text_value) as t,
                    dbms_lob.compare(w.binary_value, r.binary_value) as b
               from lob_binds w, lob_binds r
              where w.id = 100 and r.id = 4
-            SQL, [], $this->options(autocommit: false)))->toBe([['T' => 0, 'B' => 0]]);
+            SQL, [], options(autocommit: false)))->toBe([['T' => 0, 'B' => 0]]);
     });
 
     it('should be able to write a 16 mib lob exactly through sql from streams', function (): void {
@@ -161,15 +161,15 @@ describe('large lobs', function (): void {
         $connection->execute(
             "insert into lob_binds (id, label, text_value, binary_value) values (100, 'written', :t, :b)",
             ['t' => new In\Clob(stream(largeText())), 'b' => new In\Blob(stream(largeBinary()))],
-            $this->options(autocommit: false),
+            options(autocommit: false),
         );
 
-        expect($this->rows($connection, <<<'SQL'
+        expect(rows($connection, <<<'SQL'
             select dbms_lob.compare(w.text_value, r.text_value) as t,
                    dbms_lob.compare(w.binary_value, r.binary_value) as b
               from lob_binds w, lob_binds r
              where w.id = 100 and r.id = 4
-            SQL, [], $this->options(autocommit: false)))->toBe([['T' => 0, 'B' => 0]]);
+            SQL, [], options(autocommit: false)))->toBe([['T' => 0, 'B' => 0]]);
     });
 
     it('should be able to bring a 16 mib lob exactly into plsql from strings', function (): void {
@@ -189,7 +189,7 @@ describe('large lobs', function (): void {
                 'text' => new In\Clob(largeText()), 'national' => new In\NClob(largeText()), 'binary' => new In\Blob(largeBinary()),
                 't' => new Out\Number(), 'n' => new Out\Number(), 'b' => new Out\Number(), 't_length' => new Out\Number(),
             ],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['t' => [0], 'n' => [0], 'b' => [0], 't_length' => [16 * 1024 * 1024]]);
@@ -212,7 +212,7 @@ describe('large lobs', function (): void {
                 'text' => new In\Clob(stream(largeText())), 'national' => new In\NClob(stream(largeText())), 'binary' => new In\Blob(stream(largeBinary())),
                 't' => new Out\Number(), 'n' => new Out\Number(), 'b' => new Out\Number(), 't_length' => new Out\Number(),
             ],
-            $this->options(),
+            options(),
         );
 
         expect($execution->outValues())->toBe(['t' => [0], 'n' => [0], 'b' => [0], 't_length' => [16 * 1024 * 1024]]);
@@ -224,7 +224,7 @@ describe('streams', function (): void {
         $stream = stream('skip:kept');
         fseek($stream, 5);
 
-        $execution = session()->execute('begin :o := :i; end;', ['i' => new In\Clob($stream), 'o' => new Out\Clob()], $this->options());
+        $execution = session()->execute('begin :o := :i; end;', ['i' => new In\Clob($stream), 'o' => new Out\Clob()], options());
 
         [$out] = $execution->outValues()['o'];
         expect(read($out))->toBe('kept')
@@ -232,7 +232,7 @@ describe('streams', function (): void {
     });
 
     it('should be able to bind an empty stream as an empty lob', function (): void {
-        $execution = session()->execute('begin :length := dbms_lob.getlength(:e); end;', ['e' => new In\Blob(stream('')), 'length' => new Out\Number()], $this->options());
+        $execution = session()->execute('begin :length := dbms_lob.getlength(:e); end;', ['e' => new In\Blob(stream('')), 'length' => new Out\Number()], options());
 
         expect($execution->outValues())->toBe(['length' => [0]]);
     });
@@ -242,11 +242,11 @@ describe('invalid values', function (): void {
     it('should not be able to bind text that is not utf8', function (In\Clob | In\NClob $bind, string $message): void {
         $connection = session();
 
-        expect(fn (): Response => $connection->execute('begin :v := :v; end;', ['v' => $bind], $this->options()))
+        expect(fn (): Response => $connection->execute('begin :v := :v; end;', ['v' => $bind], options()))
             ->toThrow(function (UsageException $thrown) use ($message): void {
                 expect($thrown->getMessage())->toBe($message);
             })
-            ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
+            ->and(value($connection, 'select 1 from dual'))->toBe(1);
     })->with([
         [new In\Clob("ok \xff"), "Bind 'v': the string is not valid UTF-8; bind binary data with In\\Raw or In\\Blob."],
         [new In\NClob(stream(str_repeat('a', 10) . "\xff")), "Bind 'v': the stream is not valid UTF-8 at byte 10; bind binary data with In\\Blob."],
@@ -281,7 +281,7 @@ describe('returning into', function (): void {
         $execution = session()->execute(
             'update lob_binds set text_value = :v, binary_value = :w where id = 1 returning text_value, binary_value into :t, :b',
             ['v' => new In\Clob(str_repeat('x', 100)), 'w' => new In\Blob("\x00\xFF"), 't' => new Out\Clob(), 'b' => new Out\Blob()],
-            $this->options(autocommit: false),
+            options(autocommit: false),
         );
 
         ['t' => [$text], 'b' => [$binary]] = $execution->outValues();
@@ -293,7 +293,7 @@ describe('returning into', function (): void {
         $arrayDml = session()->executeMany('update lob_binds set text_value = :v, binary_value = :w where id = :id returning text_value, binary_value into :t, :b', [
             ['v' => new In\Clob('one'), 'w' => new In\Blob("\x01"), 'id' => 1, 't' => new Out\Clob(), 'b' => new Out\Blob()],
             ['v' => new In\Clob('two'), 'w' => new In\Blob("\x02"), 'id' => 2, 't' => new Out\Clob(), 'b' => new Out\Blob()],
-        ], $this->options(autocommit: false));
+        ], options(autocommit: false));
 
         ['t' => [[$firstText], [$secondText]], 'b' => [[$firstBinary], [$secondBinary]]] = $arrayDml->outValues();
         expect([read($firstText), read($secondText)])->toBe(['one', 'two'])

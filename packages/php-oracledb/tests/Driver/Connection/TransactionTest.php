@@ -37,7 +37,7 @@ describe('autocommit', function (): void {
         $connection = session();
 
         /** @var array<string, mixed> $binds */
-        $connection->execute($sql, $binds, $this->options());
+        $connection->execute($sql, $binds, options());
 
         expect('tx_rows')->toHaveRowCount(1);
     })->with([
@@ -50,12 +50,12 @@ describe('autocommit', function (): void {
 
     it('leaves nothing applied or locked after a failed block', function (): void {
         $connection = session();
-        $connection->execute('insert into tx_rows (id) values (1)', [], $this->options());
+        $connection->execute('insert into tx_rows (id) values (1)', [], options());
 
         expect(fn (): mixed => $connection->execute(
             "begin update tx_rows set note = 'failed' where id = 1; insert into tx_rows (id) values (2); raise_application_error(-20043, 'fail'); end;",
             [],
-            $this->options(),
+            options(),
         ))
             ->toThrow(function (QueryException $exception): void {
                 expect($exception->getCode())->toBe(20043);
@@ -68,7 +68,7 @@ describe('autocommit', function (): void {
         $connection = session();
 
         /** @var array<string, mixed> $binds */
-        expect(fn (): mixed => $connection->execute($sql, $binds, $this->options()))
+        expect(fn (): mixed => $connection->execute($sql, $binds, options()))
             ->toThrow(UsageException::class, 'Two columns are named')
             ->and('tx_rows')->toHaveRowCount(0)
             ->and(locked('tx_rows', 1))->toBeFalse();
@@ -80,9 +80,9 @@ describe('autocommit', function (): void {
     it('leaves nothing when a dml ran but its returned values cannot be read', function (): void {
         $connection = session();
 
-        expect(fn (): mixed => $connection->execute('insert into tx_docs values (\'{"name": "first"}\') returning data into :doc', ['doc' => new Out\Json()], $this->options()))
+        expect(fn (): mixed => $connection->execute('insert into tx_docs values (\'{"name": "first"}\') returning data into :doc', ['doc' => new Out\Json()], options()))
             ->toThrow(UnsupportedException::class, 'OSON id')
-            ->and($this->value($connection, 'select count(*) from tx_docs'))->toBe(0);
+            ->and(value($connection, 'select count(*) from tx_docs'))->toBe(0);
     });
 });
 
@@ -90,14 +90,14 @@ describe('without autocommit', function (): void {
     it('keeps a write invisible to another session until commit', function (): void {
         $connection = session();
 
-        $connection->execute('insert into tx_rows (id) values (1)', [], $this->options(autocommit: false));
+        $connection->execute('insert into tx_rows (id) values (1)', [], options(autocommit: false));
 
         expect('tx_rows')->toHaveRowCount(0);
     });
 
     it('should be able to commit a write', function (): void {
         $connection = session();
-        $connection->execute('insert into tx_rows (id) values (1)', [], $this->options(autocommit: false));
+        $connection->execute('insert into tx_rows (id) values (1)', [], options(autocommit: false));
 
         $connection->commit();
 
@@ -106,10 +106,10 @@ describe('without autocommit', function (): void {
 
     it('should be able to roll back a write', function (): void {
         $connection = session();
-        $connection->execute('insert into tx_rows (id) values (1)', [], $this->options(autocommit: false));
+        $connection->execute('insert into tx_rows (id) values (1)', [], options(autocommit: false));
 
         $connection->rollback();
 
-        expect($this->value($connection, 'select count(*) from tx_rows'))->toBe(0);
+        expect(value($connection, 'select count(*) from tx_rows'))->toBe(0);
     });
 });

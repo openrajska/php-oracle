@@ -30,13 +30,13 @@ describe('sessions', function (): void {
         $version = $connection->serverVersion();
 
         expect($version)->toMatch('/^\d+\.\d+\.\d+\.\d+\.\d+$/')
-            ->toBe($this->value($connection, "select version_full from product_component_version where product like 'Oracle%'"));
+            ->toBe(value($connection, "select version_full from product_component_version where product like 'Oracle%'"));
     });
 
     it('should be able to show the tracing of its config in v session after the first round trip', function (): void {
         $connection = session(tracing: new Tracing(module: 'billing', action: 'close month', clientIdentifier: 'user-42', clientInfo: 'worker 7'));
 
-        $sid = $this->sid($connection);
+        $sid = sid($connection);
 
         expect(otherSession()->select('select module, action, client_identifier, client_info from v$session where sid = :sid', ['sid' => $sid])->first())->toBe([
             'MODULE' => 'billing',
@@ -48,9 +48,10 @@ describe('sessions', function (): void {
 
     it('should be able to keep the fetch size of each execute for its own cursor', function (): void {
         $connection = session();
-        $small = $this->cursor($connection, 'select level n from dual connect by level <= 25', [], $this->options(fetchSize: 7));
+        $small = cursor($connection, 'select level n from dual connect by level <= 25', [], options(fetchSize: 7));
+        $large = cursor($connection, 'select level n from dual connect by level <= 25', [], options(fetchSize: 20));
         $small->fetchBatch();
-        $this->cursor($connection, 'select level n from dual connect by level <= 25', [], $this->options(fetchSize: 20))->fetchBatch();
+        $large->fetchBatch();
 
         $batch = $small->fetchBatch();
 
@@ -63,7 +64,7 @@ describe('call timeouts', function (): void {
         $connection = session(...$this->ownPool());
         $started = microtime(true);
 
-        expect(fn (): mixed => $connection->execute('select count(*) from session_bulk a, session_bulk b', [], $this->options(timeout: 0.5))->cursor()?->fetchBatch())
+        expect(fn (): mixed => $connection->execute('select count(*) from session_bulk a, session_bulk b', [], options(timeout: 0.5))->cursor()?->fetchBatch())
             ->toThrow(function (TimeoutException $exception) use ($started): void {
                 expect($exception->getCode())->toBe(0)
                     ->and($exception->getMessage())->toBe('Call timeout of 500 ms exceeded.')
@@ -75,18 +76,18 @@ describe('call timeouts', function (): void {
     it('keeps the session usable after a query over the call timeout', function (): void {
         $connection = session(...$this->ownPool());
 
-        expect(fn (): mixed => $connection->execute('select count(*) from session_bulk a, session_bulk b', [], $this->options(timeout: 0.5))->cursor()?->fetchBatch())
+        expect(fn (): mixed => $connection->execute('select count(*) from session_bulk a, session_bulk b', [], options(timeout: 0.5))->cursor()?->fetchBatch())
             ->toThrow(TimeoutException::class)
-            ->and($this->value($connection, 'select 1 from dual'))->toBe(1);
+            ->and(value($connection, 'select 1 from dual'))->toBe(1);
     });
 
     it('should not be able to fetch a batch over the call timeout', function (): void {
         $connection = session(...$this->ownPool(), maxConnections: 2);
-        $cursor = $this->cursor(
+        $cursor = cursor(
             $connection,
             'select session_slow(level, case when level > 2 then 1 else 0 end) n from dual connect by level <= 4',
             [],
-            $this->options(fetchSize: 1, timeout: 0.5),
+            options(fetchSize: 1, timeout: 0.5),
         );
         $cursor->fetchBatch();
         $cursor->fetchBatch();
@@ -98,7 +99,7 @@ describe('call timeouts', function (): void {
         $connection = session();
         $started = microtime(true);
 
-        $rows = $this->rows($connection, 'select session_slow(level, 0.3) n from dual connect by level <= 6', [], $this->options(fetchSize: 1, timeout: 1));
+        $rows = rows($connection, 'select session_slow(level, 0.3) n from dual connect by level <= 6', [], options(fetchSize: 1, timeout: 1));
 
         expect($rows)->toBe([['N' => 1], ['N' => 2], ['N' => 3], ['N' => 4], ['N' => 5], ['N' => 6]])
             ->and(microtime(true) - $started)->toBeGreaterThan(1.5);
@@ -107,9 +108,9 @@ describe('call timeouts', function (): void {
     it('breaks the session when the call timeout runs out during a server sleep', function (): void {
         $connection = session(...$this->ownPool());
 
-        expect(fn (): mixed => $connection->execute('begin dbms_session.sleep(3); end;', [], $this->options(timeout: 0.5)))
+        expect(fn (): mixed => $connection->execute('begin dbms_session.sleep(3); end;', [], options(timeout: 0.5)))
             ->toThrow(TimeoutException::class, 'Call timeout of 500 ms exceeded')
-            ->and(fn (): mixed => $connection->execute('select 1 from dual', [], $this->options()))
+            ->and(fn (): mixed => $connection->execute('select 1 from dual', [], options()))
             ->toThrow(ConnectionLostException::class, 'Connection is broken: Call timeout of 500 ms exceeded');
     });
 });
@@ -117,11 +118,11 @@ describe('call timeouts', function (): void {
 describe('killed sessions', function (): void {
     it('should not be able to run a statement, whatever tracing and call timeout it carries', function (): void {
         $connection = session(...$this->ownPool(), maxConnections: 2);
-        kill($this->sid($connection));
+        kill(sid($connection));
         $connection->trace(new Tracing(module: 'after the kill'));
         $started = microtime(true);
 
-        expect(fn (): mixed => $connection->execute('select 1 from dual', [], $this->options(timeout: 30)))
+        expect(fn (): mixed => $connection->execute('select 1 from dual', [], options(timeout: 30)))
             ->toThrow(function (ConnectionLostException $exception) use ($started): void {
                 expect(microtime(true) - $started)->toBeLessThan(5);
             });
@@ -129,9 +130,9 @@ describe('killed sessions', function (): void {
 
     it('breaks the session once a statement finds it killed', function (): void {
         $connection = session(...$this->ownPool(), maxConnections: 2);
-        kill($this->sid($connection));
+        kill(sid($connection));
 
-        expect(fn (): mixed => $connection->execute('select 1 from dual', [], $this->options()))
+        expect(fn (): mixed => $connection->execute('select 1 from dual', [], options()))
             ->toThrow(ConnectionLostException::class)
             ->and(fn () => $connection->trace(new Tracing(module: 'broken')))
             ->toThrow(ConnectionLostException::class, 'Connection is broken: ');

@@ -69,7 +69,7 @@ beforeEach(function (): void {
 
 describe('json columns', function (): void {
     it('should be able to read json like json_decode with exact numbers', function (): void {
-        $row = $this->rows(session(), <<<'SQL'
+        $row = rows(session(), <<<'SQL'
             select json('{"list": [1, 2.5, {"deep": null}], "yes": true, "no": false,
                           "text": "héllo", "big": 12345678901234567890, "half": 0.5,
                           "empty": [], "nothing": {}, "1": "numeric key"}') doc,
@@ -77,7 +77,7 @@ describe('json columns', function (): void {
               from dual
             SQL)[0];
 
-        expect($this->sortedKeys($row))->toBe([
+        expect(sortedKeys($row))->toBe([
             'DOC' => [
                 1 => 'numeric key',
                 'big' => '12345678901234567890',
@@ -96,17 +96,17 @@ describe('json columns', function (): void {
     });
 
     it('should be able to read json numbers as floats under the float mapping and keep big integers exact', function (): void {
-        $options = $this->options(values: new ValueMapping(numbers: NumberMode::Float));
+        $options = options(values: new ValueMapping(numbers: NumberMode::Float));
 
-        $doc = $this->rows(session(), <<<'SQL'
+        $doc = rows(session(), <<<'SQL'
             select json('{"list": [1, 2.5, {"deep": null}], "big": 12345678901234567890, "half": 0.5}') doc from dual
             SQL, options: $options)[0]['DOC'];
 
-        expect($this->sortedKeys($doc))->toBe(['big' => '12345678901234567890', 'half' => 0.5, 'list' => [1, 2.5, ['deep' => null]]]);
+        expect(sortedKeys($doc))->toBe(['big' => '12345678901234567890', 'half' => 0.5, 'list' => [1, 2.5, ['deep' => null]]]);
     });
 
     it('should be able to read extended scalars like their column types', function (): void {
-        $doc = inTimeZone('America/Sao_Paulo', fn (): mixed => $this->value(session(), <<<'SQL'
+        $doc = inTimeZone('America/Sao_Paulo', fn (): mixed => value(session(), <<<'SQL'
             select json_object(
                      'ts' value timestamp '2026-03-01 10:00:00.123456789',
                      'tz' value timestamp '2026-03-01 10:00:00.5 +05:45',
@@ -120,7 +120,7 @@ describe('json columns', function (): void {
               from dual
             SQL));
 
-        $sorted = $this->sortedKeys($doc);
+        $sorted = sortedKeys($doc);
         assert(\is_array($sorted));
         expect(array_map(temporalText(...), $sorted))->toBe([
             'bd' => 0.1,
@@ -135,7 +135,7 @@ describe('json columns', function (): void {
     });
 
     it('should be able to read a sparse vector inside json', function (): void {
-        $doc = $this->value(session(), <<<'SQL'
+        $doc = value(session(), <<<'SQL'
             select json_object('sparse' value vector('[10, [1, 5], [1.5, 0.1]]', 10, float32, sparse) returning json) doc from dual
             SQL);
 
@@ -143,9 +143,9 @@ describe('json columns', function (): void {
     });
 
     it('should be able to read temporals inside json as text under the string mapping', function (): void {
-        $options = $this->options(values: new ValueMapping(temporals: TemporalMode::String));
+        $options = options(values: new ValueMapping(temporals: TemporalMode::String));
 
-        $doc = $this->rows(session(), <<<'SQL'
+        $doc = rows(session(), <<<'SQL'
             select json_object(
                      'ts' value timestamp '2026-03-01 10:00:00.123456789',
                      'tz' value timestamp '2026-03-01 10:00:00.5 +05:45'
@@ -153,20 +153,20 @@ describe('json columns', function (): void {
               from dual
             SQL, options: $options)[0]['DOC'];
 
-        expect($this->sortedKeys($doc))->toBe(['ts' => '2026-03-01 10:00:00.123456789', 'tz' => '2026-03-01 10:00:00.500000000 +05:45']);
+        expect(sortedKeys($doc))->toBe(['ts' => '2026-03-01 10:00:00.123456789', 'tz' => '2026-03-01 10:00:00.500000000 +05:45']);
     });
 
     it('should not be able to read a document that holds an oson id', function (): void {
         $session = session();
 
-        expect(fn (): array => $this->rows($session, 'select data from jv_docs'))->toThrow(UnsupportedException::class, 'OSON id')
-            ->and($this->rows($session, "select json_value(data, '$.name') name from jv_docs"))->toBe([['NAME' => 'first']]);
+        expect(fn (): array => rows($session, 'select data from jv_docs'))->toThrow(UnsupportedException::class, 'OSON id')
+            ->and(rows($session, "select json_value(data, '$.name') name from jv_docs"))->toBe([['NAME' => 'first']]);
     });
 });
 
 describe('vector columns', function (): void {
     it('should be able to read dense vectors as lists', function (): void {
-        $rows = $this->rows(session(), 'select v32, v64, v8, vbin, flex from jv_vectors where id = 1');
+        $rows = rows(session(), 'select v32, v64, v8, vbin, flex from jv_vectors where id = 1');
 
         expect($rows)->toBe([[
             'V32' => [1.5, -2.25, 0.1],
@@ -178,7 +178,7 @@ describe('vector columns', function (): void {
     });
 
     it('should be able to read sparse vectors', function (): void {
-        $row = $this->rows(session(), 'select s32, s64, s8 from jv_vectors where id = 1')[0];
+        $row = rows(session(), 'select s32, s64, s8 from jv_vectors where id = 1')[0];
 
         assert($row['S8'] instanceof SparseVector);
         expect($row)->toEqual([
@@ -190,13 +190,13 @@ describe('vector columns', function (): void {
     });
 
     it('should be able to read null vectors as null', function (): void {
-        $rows = $this->rows(session(), 'select v32, v64, v8, vbin, s32, s64, s8, flex from jv_vectors where id = 2');
+        $rows = rows(session(), 'select v32, v64, v8, vbin, s32, s64, s8, flex from jv_vectors where id = 2');
 
         expect($rows)->toBe([['V32' => null, 'V64' => null, 'V8' => null, 'VBIN' => null, 'S32' => null, 'S64' => null, 'S8' => null, 'FLEX' => null]]);
     });
 
     it('should be able to describe dimensions, format and sparseness', function (): void {
-        $cursor = $this->cursor(session(), 'select v32, v64, v8, vbin, s32, s8, flex from jv_vectors');
+        $cursor = cursor(session(), 'select v32, v64, v8, vbin, s32, s8, flex from jv_vectors');
 
         $columns = $cursor->columns();
 
@@ -216,12 +216,12 @@ describe('json binds', function (): void {
     it('should be able to store each kind of input as json', function (mixed $input, mixed $expected): void {
         $read = inTimeZone('America/Sao_Paulo', function () use ($input): mixed {
             $session = session();
-            $session->execute('insert into jv_rows (id, doc) values (1, :doc)', ['doc' => new In\Json($input)], $this->options(autocommit: false));
+            $session->execute('insert into jv_rows (id, doc) values (1, :doc)', ['doc' => new In\Json($input)], options(autocommit: false));
 
-            return $this->value($session, 'select doc from jv_rows');
+            return value($session, 'select doc from jv_rows');
         });
 
-        expect(temporalText($this->sortedKeys($read)))->toBe($expected);
+        expect(temporalText(sortedKeys($read)))->toBe($expected);
     })->with([
         'an associative array' => [['name' => 'Ada', 'tags' => ['x', 'y'], 'deep' => ['k' => null]], ['deep' => ['k' => null], 'name' => 'Ada', 'tags' => ['x', 'y']]],
         'a list' => [[1, 'two', true, null, [3]], [1, 'two', true, null, [3]]],
@@ -260,7 +260,7 @@ describe('json binds', function (): void {
     ]);
 
     it('should not be able to bind json whose text is not utf8', function (): void {
-        expect(fn (): mixed => session()->execute('select :doc from dual', ['doc' => new In\Json(['bytes' => "\xff"])], $this->options()))
+        expect(fn (): mixed => session()->execute('select :doc from dual', ['doc' => new In\Json(['bytes' => "\xff"])], options()))
             ->toThrow(UsageException::class, "Bind 'doc': JSON text must be valid UTF-8");
     });
 });
@@ -272,16 +272,16 @@ describe('vector binds', function (): void {
         $session->execute(
             'insert into jv_rows (id, v32, s32) values (1, :dense, :sparse)',
             ['dense' => new In\Vector([1.5, -2, 0.1]), 'sparse' => new In\Vector(new SparseVector(10, [5 => 0.1, 1 => 1.5]))],
-            $this->options(autocommit: false),
+            options(autocommit: false),
         );
 
-        $row = $this->rows($session, 'select v32, s32 from jv_rows', options: $this->options(autocommit: false))[0];
+        $row = rows($session, 'select v32, s32 from jv_rows', options: options(autocommit: false))[0];
         expect($row['V32'])->toBe([1.5, -2.0, 0.1])
             ->and($row['S32'])->toEqual(new SparseVector(10, [1 => 1.5, 5 => 0.1]));
     });
 
     it('should be able to read a dense vector back as bound in each format', function (In\Vector $bind, mixed $expected): void {
-        $read = $this->value(session(), 'select :v v from dual', ['v' => $bind]);
+        $read = value(session(), 'select :v v from dual', ['v' => $bind]);
 
         expect($read)->toBe($expected);
     })->with([
@@ -293,7 +293,7 @@ describe('vector binds', function (): void {
     ]);
 
     it('should be able to read a sparse vector back as bound in each format', function (In\Vector $bind, SparseVector $expected): void {
-        $read = $this->value(session(), 'select :v v from dual', ['v' => $bind]);
+        $read = value(session(), 'select :v v from dual', ['v' => $bind]);
 
         assert($read instanceof SparseVector);
         expect($read)->toEqual($expected)
@@ -305,7 +305,7 @@ describe('vector binds', function (): void {
     ]);
 
     it('should not be able to bind a vector its format cannot hold', function (In\Vector $bind, string $message): void {
-        expect(fn (): mixed => session()->execute('select :v from dual', ['v' => $bind], $this->options()))
+        expect(fn (): mixed => session()->execute('select :v from dual', ['v' => $bind], options()))
             ->toThrow(UsageException::class, "Bind 'v': $message");
     })->with([
         'an empty list' => [new In\Vector([]), 'a dense VECTOR is a non-empty list of numbers'],
@@ -349,10 +349,10 @@ describe('json and vectors in plsql', function (): void {
                    j(null, :jnull, :jionull);
                  end;",
             ['ji' => new In\Json(['a' => [1, 2]]), 'jo' => new Out\Json(), 'jio' => new InOut\Json(['b' => true]), 'jnull' => new Out\Json(), 'jionull' => new InOut\Json(null)],
-            $this->options(),
+            options(),
         );
 
-        expect($this->sortedKeys($execution->outValues()))->toBe([
+        expect(sortedKeys($execution->outValues()))->toBe([
             'jio' => [['added' => 1, 'b' => true]],
             'jionull' => [null],
             'jnull' => [null],
@@ -375,7 +375,7 @@ describe('json and vectors in plsql', function (): void {
                    v(null, :vnull, :vionull);
                  end;",
             ['vi' => new In\Vector([1, 2], VectorFormat::Int8), 'vo' => new Out\Vector(), 'vio' => new InOut\Vector([0.5]), 'vnull' => new Out\Vector(), 'vionull' => new InOut\Vector(null)],
-            $this->options(),
+            options(),
         );
 
         $values = $execution->outValues();
@@ -392,7 +392,7 @@ describe('json and vectors in plsql', function (): void {
                 'v' => new In\Vector([1, 2, 3]), 's' => new In\Vector(new SparseVector(10, [4 => 0.5])), 'd' => new In\Json(['a' => 1]),
                 'rv' => new Out\Vector(), 'rs' => new Out\Vector(), 'rd' => new Out\Json(),
             ],
-            $this->options(autocommit: false),
+            options(autocommit: false),
         );
 
         $values = $execution->outValues();
@@ -413,10 +413,10 @@ describe('json and vectors in plsql', function (): void {
                 end;
                 SQL,
             ['doc' => new Out\Json()],
-            $this->options(values: $mapping),
+            options(values: $mapping),
         )->outValues()['doc'][0]);
 
-        $sorted = $this->sortedKeys($doc);
+        $sorted = sortedKeys($doc);
         assert(\is_array($sorted));
         expect(array_map(temporalText(...), $sorted))->toBe($expected);
     })->with([

@@ -45,7 +45,7 @@ describe('connecting', function (): void {
     it('should be able to connect through an easy connect string', function (): void {
         $connection = session(dsn: $this->config()->dsn);
 
-        expect($this->value($connection, 'select 1 from dual'))->toBe(1);
+        expect(value($connection, 'select 1 from dual'))->toBe(1);
     });
 
     it('should be able to connect through a descriptor', function (): void {
@@ -53,7 +53,7 @@ describe('connecting', function (): void {
 
         $connection = session(dsn: $dsn);
 
-        expect($this->value($connection, 'select 1 from dual'))->toBe(1);
+        expect(value($connection, 'select 1 from dual'))->toBe(1);
     });
 
     it('should be able to connect through a tns alias from the config dir', function (): void {
@@ -61,7 +61,7 @@ describe('connecting', function (): void {
 
         $connection = session(dsn: 'rajska_test', configDir: $configDir);
 
-        expect($this->value($connection, 'select 1 from dual'))->toBe(1);
+        expect(value($connection, 'select 1 from dual'))->toBe(1);
     });
 
     it('should be able to connect through a tns alias from tns admin', function (): void {
@@ -69,7 +69,7 @@ describe('connecting', function (): void {
 
         $connection = session(dsn: 'rajska_test');
 
-        expect($this->value($connection, 'select 1 from dual'))->toBe(1);
+        expect(value($connection, 'select 1 from dual'))->toBe(1);
     });
 
     it('gives up within the connect timeout on an unroutable host', function (bool $standalone): void {
@@ -101,7 +101,7 @@ describe('connecting', function (): void {
 
         $connection = session(proxyUser: "{$user}_CLIENT", standalone: $standalone, connectTimeout: $this->ownPool()['connectTimeout']);
 
-        expect($this->rows(
+        expect(rows(
             $connection,
             "select sys_context('userenv', 'session_user') as session_user, sys_context('userenv', 'proxy_user') as proxy_user from dual",
         ))->toBe([['SESSION_USER' => "{$user}_CLIENT", 'PROXY_USER' => $user]]);
@@ -109,9 +109,9 @@ describe('connecting', function (): void {
 
     it('reports a unique violation through drcp with no ora 03301 line and no bound value', function (): void {
         $connection = session(dsn: $this->config()->dsn . ':pooled', connectTimeout: $this->ownPool()['connectTimeout']);
-        $connection->execute('insert into drcp_rows (id, code) values (:id, :code)', ['id' => 41, 'code' => 'DRCP41a'], $this->options(autocommit: false));
+        $connection->execute('insert into drcp_rows (id, code) values (:id, :code)', ['id' => 41, 'code' => 'DRCP41a'], options(autocommit: false));
 
-        expect(fn (): mixed => $connection->execute('insert into drcp_rows (id, code) values (:id, :code)', ['id' => 41, 'code' => 'DRCP41b'], $this->options(autocommit: false)))
+        expect(fn (): mixed => $connection->execute('insert into drcp_rows (id, code) values (:id, :code)', ['id' => 41, 'code' => 'DRCP41b'], options(autocommit: false)))
             ->toThrow(function (UniqueViolationException $exception): void {
                 expect($exception->getMessage())->toStartWith('ORA-00001')
                     ->not->toContain('ORA-03301')
@@ -218,7 +218,7 @@ describe('tls', function (): void {
 
         $connection = session(dsn: $dsn, walletLocation: wallet('ca'), standalone: $standalone, connectTimeout: $this->ownPool()['connectTimeout']);
 
-        expect($this->value($connection, "select sys_context('userenv', 'network_protocol') from dual"))->toBe('tcps');
+        expect(value($connection, "select sys_context('userenv', 'network_protocol') from dual"))->toBe('tcps');
     })->with('pooled or standalone');
 
     it('should be able to connect over mtls with a plain client key', function (bool $standalone): void {
@@ -226,7 +226,7 @@ describe('tls', function (): void {
 
         $connection = session(dsn: $dsn, walletLocation: wallet('mtls'), standalone: $standalone, connectTimeout: $this->ownPool()['connectTimeout']);
 
-        expect($this->value($connection, "select sys_context('userenv', 'network_protocol') from dual"))->toBe('tcps');
+        expect(value($connection, "select sys_context('userenv', 'network_protocol') from dual"))->toBe('tcps');
     })->with('pooled or standalone');
 
     it('should be able to connect over mtls with an encrypted client key', function (bool $standalone): void {
@@ -240,7 +240,7 @@ describe('tls', function (): void {
             connectTimeout: $this->ownPool()['connectTimeout'],
         );
 
-        expect($this->value($connection, "select sys_context('userenv', 'network_protocol') from dual"))->toBe('tcps');
+        expect(value($connection, "select sys_context('userenv', 'network_protocol') from dual"))->toBe('tcps');
     })->with('pooled or standalone');
 
     it('should not be able to connect to a server signed by a root it was not given', function (): void {

@@ -204,7 +204,7 @@ describe('killed sessions', function (): void {
     it('should not be able to read output', function (): void {
         $connection = connect();
         $connection->enableOutput();
-        kill($this->sid($connection));
+        kill(sid($connection));
 
         expect(fn (): array => $connection->output())->toThrow(ConnectionLostException::class);
     });
@@ -212,7 +212,7 @@ describe('killed sessions', function (): void {
     it('should be able to close a connection with output on', function (): void {
         $connection = connect();
         $connection->enableOutput();
-        kill($this->sid($connection));
+        kill(sid($connection));
 
         expect(fn () => $connection->close())->not->toThrow(Throwable::class);
     });
@@ -220,7 +220,7 @@ describe('killed sessions', function (): void {
     it('should be able to drop a connection with output on', function (): void {
         $connection = Oracle::connect($this->config(standalone: true));
         $connection->enableOutput();
-        kill($this->sid($connection));
+        kill(sid($connection));
 
         expect(function () use (&$connection): void {
             $connection = null;
