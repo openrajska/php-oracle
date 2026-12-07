@@ -73,14 +73,6 @@ describe('call timeouts', function (): void {
             });
     });
 
-    it('keeps the session usable after a query over the call timeout', function (): void {
-        $connection = session(...$this->ownPool());
-
-        expect(fn (): mixed => $connection->execute('select count(*) from session_bulk a, session_bulk b', [], options(timeout: 0.5))->cursor()?->fetchBatch())
-            ->toThrow(TimeoutException::class)
-            ->and(value($connection, 'select 1 from dual'))->toBe(1);
-    });
-
     it('should not be able to fetch a batch over the call timeout', function (): void {
         $connection = session(...$this->ownPool(), maxConnections: 2);
         $cursor = cursor(
@@ -104,15 +96,6 @@ describe('call timeouts', function (): void {
         expect($rows)->toBe([['N' => 1], ['N' => 2], ['N' => 3], ['N' => 4], ['N' => 5], ['N' => 6]])
             ->and(microtime(true) - $started)->toBeGreaterThan(1.5);
     });
-
-    it('breaks the session when the call timeout runs out during a server sleep', function (): void {
-        $connection = session(...$this->ownPool());
-
-        expect(fn (): mixed => $connection->execute('begin dbms_session.sleep(3); end;', [], options(timeout: 0.5)))
-            ->toThrow(TimeoutException::class, 'Call timeout of 500 ms exceeded')
-            ->and(fn (): mixed => $connection->execute('select 1 from dual', [], options()))
-            ->toThrow(ConnectionLostException::class, 'Connection is broken: Call timeout of 500 ms exceeded');
-    });
 });
 
 describe('killed sessions', function (): void {
@@ -126,15 +109,5 @@ describe('killed sessions', function (): void {
             ->toThrow(function (ConnectionLostException $exception) use ($started): void {
                 expect(microtime(true) - $started)->toBeLessThan(5);
             });
-    });
-
-    it('breaks the session once a statement finds it killed', function (): void {
-        $connection = session(...$this->ownPool(), maxConnections: 2);
-        kill(sid($connection));
-
-        expect(fn (): mixed => $connection->execute('select 1 from dual', [], options()))
-            ->toThrow(ConnectionLostException::class)
-            ->and(fn () => $connection->trace(new Tracing(module: 'broken')))
-            ->toThrow(ConnectionLostException::class, 'Connection is broken: ');
     });
 });

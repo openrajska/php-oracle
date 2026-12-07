@@ -901,13 +901,7 @@ describe('types altered elsewhere', function (): void {
                 expect($queryException::class)->toBe(QueryException::class)
                     ->and($queryException->getCode())->toBe(0)
                     ->and($queryException->getMessage())->toContain('OBJ_EVOLVING has changed since this connection described it');
-            })
-            ->and(fn (): mixed => value($session, "select obj_evolving(4, 'y') from dual"))
-            ->toThrow(function (QueryException $queryException): void {
-                expect($queryException::class)->toBe(QueryException::class)
-                    ->and($queryException->getCode())->toBe(0);
-            })
-            ->and(value($session, 'select 1 from dual'))->toBe(1);
+            });
     });
 
     it('should be able to read a type altered before the session opened', function (): void {

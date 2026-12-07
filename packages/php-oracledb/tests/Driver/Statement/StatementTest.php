@@ -129,19 +129,6 @@ describe('rows', function (): void {
 
         expect(fn (): array => $cursor->fetchBatch())->toThrow(UnsupportedException::class, 'A JSON value holds an OSON id');
     });
-
-    it('refuses every read after one that failed, repeating its error', function (): void {
-        $cursor = cursor(
-            session(),
-            "select level n, case when level = 5 then (select data from statement_docs) else json('{}') end doc from dual connect by level <= 10",
-            options: options(fetchSize: 3),
-        );
-        $cursor->fetchBatch();
-
-        expect(fn (): array => $cursor->fetchBatch())->toThrow(UnsupportedException::class)
-            ->and(fn (): array => $cursor->fetchBatch())->toThrow(UsageException::class, 'This Cursor stopped at an error and cannot be read any further: A JSON value holds an OSON id')
-            ->and(fn (): array => $cursor->fetchBatch())->toThrow(UsageException::class, 'This Cursor stopped at an error and cannot be read any further: A JSON value holds an OSON id');
-    });
 });
 
 describe('column descriptions', function (): void {

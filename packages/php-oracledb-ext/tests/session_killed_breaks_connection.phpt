@@ -30,6 +30,7 @@ foreach (['kill immediate' => true, 'kill' => false] as $case => $immediate) {
         'commit()' => $connection->commit(...),
         'rollback()' => $connection->rollback(...),
         'serverVersion()' => $connection->serverVersion(...),
+        'trace()' => fn () => $connection->trace(['module' => 'broken', 'action' => null, 'clientIdentifier' => null, 'clientInfo' => null]),
         'fetchBatch()' => $cursor->fetchBatch(...),
         'columns()' => $cursor->columns(...),
     ];
@@ -51,6 +52,7 @@ kill immediate: connection_lost
   then commit(): connection_lost, broken
   then rollback(): connection_lost, broken
   then serverVersion(): connection_lost, broken
+  then trace(): connection_lost, broken
   then fetchBatch(): connection_lost, broken
   then columns(): connection_lost, broken
 kill: connection_lost
@@ -58,5 +60,6 @@ kill: connection_lost
   then commit(): connection_lost, broken
   then rollback(): connection_lost, broken
   then serverVersion(): connection_lost, broken
+  then trace(): connection_lost, broken
   then fetchBatch(): connection_lost, broken
   then columns(): connection_lost, broken
