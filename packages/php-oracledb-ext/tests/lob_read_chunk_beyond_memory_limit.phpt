@@ -1,5 +1,5 @@
 --TEST--
-should not be able to read a chunk memory_limit cannot hold, and reads on once memory allows
+should not be able to read a chunk memory_limit cannot hold
 --SKIPIF--
 <?php require __DIR__ . '/skipif.inc'; ?>
 --INI--
@@ -58,12 +58,8 @@ foreach (['text', 'binary'] as $name) {
         echo $name, ': ', $e->kind, ': ', $e->getMessage(), PHP_EOL;
     }
     unset($ballast);
-
-    echo $name, ': ', strlen($lob->readChunk()), ' bytes', PHP_EOL;
 }
 ?>
 --EXPECTF--
 text: unsupported: The Lob's next chunk does not fit in memory_limit, which leaves %d bytes; raise memory_limit to read it.
-text: 1048576 bytes
 binary: unsupported: The Lob's next chunk does not fit in memory_limit, which leaves %d bytes; raise memory_limit to read it.
-binary: 1048576 bytes

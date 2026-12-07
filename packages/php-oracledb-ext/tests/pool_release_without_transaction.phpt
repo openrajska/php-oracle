@@ -24,12 +24,11 @@ $work = [
         $c->rollback();
     },
 ];
-// The crate ends a Session's first loan with a round trip of its own, so
-// the first loan sets up the table and the measured ones come after it.
-$setup = connection();
+$setup = connection(['standalone' => true]);
 $setup->execute('create table idle_release_rows (id number(10), note varchar2(100))', [], options());
 $setup->execute('insert into idle_release_rows (id) values (1)', [], options());
 $setup->close();
+endFirstLoans([]);
 
 foreach ($work as $case => $run) {
     $connection = connection();

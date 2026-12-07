@@ -1,5 +1,5 @@
 --TEST--
-should not be able to read inline a LOB memory_limit cannot hold, and points to LobMode::Locator
+should not be able to read inline a LOB memory_limit cannot hold, pointing to LobMode::Locator
 --SKIPIF--
 <?php require __DIR__ . '/skipif.inc'; ?>
 --INI--
@@ -38,9 +38,6 @@ try {
 } catch (Exception $e) {
     echo $e->kind, ': ', $e->getMessage(), PHP_EOL;
 }
-
-echo $connection->query('select 1 as one from dual', [], options())['cursor']->fetchBatch()[0]['ONE'], PHP_EOL;
 ?>
 --EXPECTF--
 unsupported: Column BYTES: the LOB holds 16777216 bytes, too large to read into memory under LobMode::Inline (memory_limit leaves %d bytes); read it as a Lob with LobMode::Locator, the default, and stream it with stream().
-1

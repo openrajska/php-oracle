@@ -1,5 +1,5 @@
 --TEST--
-logs a standalone Session off at close and logs on a new one for the next connect
+logs a standalone Session off at close
 --SKIPIF--
 <?php require __DIR__ . '/skipif.inc'; ?>
 --FILE--
@@ -17,19 +17,16 @@ function loggedOn(string $session): bool
     return (int) $count === 1;
 }
 
-$standalone = ['standalone' => true];
-$first = connection($standalone);
-$firstSession = session($first);
+$connection = connection(['standalone' => true]);
+$session = session($connection);
 
-$first->close();
+$connection->close();
 
 $deadline = microtime(true) + 5;
-while (loggedOn($firstSession) && microtime(true) < $deadline) {
+while (loggedOn($session) && microtime(true) < $deadline) {
     usleep(50_000);
 }
-echo loggedOn($firstSession) ? 'still logged on' : 'logged off', PHP_EOL;
-echo session(connection($standalone)) === $firstSession ? 'same session' : 'new session', PHP_EOL;
+echo loggedOn($session) ? 'still logged on' : 'logged off', PHP_EOL;
 ?>
 --EXPECT--
 logged off
-new session

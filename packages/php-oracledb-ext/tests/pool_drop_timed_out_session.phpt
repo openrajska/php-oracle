@@ -9,9 +9,7 @@ require __DIR__ . '/connect.inc';
 use Rajska\Oracle\Database\Extension\Exception;
 
 $pool = ['maxConnections' => 1];
-// The crate ends a Session's first loan with a round trip of its own, which
-// would hide a Session going back to the Pool: time out on a later loan.
-connection($pool)->close();
+endFirstLoans($pool);
 $connection = connection($pool);
 $session = session($connection);
 try {
