@@ -56,13 +56,23 @@ describe('plain binds', function (): void {
 });
 
 describe('secrets', function (): void {
-    it('never shows a value bound to a block the server refuses', function (In\Varchar | string $text): void {
-        expect(fn (): Execution => connect()->run('begin :n := to_number(:text); end;', ['n' => new Out\Number(), 'text' => $text]))
+    it('never shows a value bound to a block the server refuses', function (): void {
+        expect(fn (): Execution => connect()->run('begin :n := to_number(:text); end;', ['n' => new Out\Number(), 'text' => 'zq32secret']))
             ->toThrow(function (QueryException $exception): void {
                 expect($exception->getMessage())->not->toContain('zq32secret')
-                    ->and($exception->sql())->not->toContain('zq32secret');
+                    ->and($exception->sql())->not->toContain('zq32secret')
+                    ->and((string) $exception)->not->toContain('zq32secret');
             });
-    })->with(['zq32secret', new In\Varchar('zq32secret')]);
+    });
+
+    it('never shows the value of a typed bind to a block the server refuses', function (): void {
+        expect(fn (): Execution => connect()->run('begin :n := to_number(:text); end;', ['n' => new Out\Number(), 'text' => new In\Varchar('zq32secret')]))
+            ->toThrow(function (QueryException $exception): void {
+                expect($exception->getMessage())->not->toContain('zq32secret')
+                    ->and($exception->sql())->not->toContain('zq32secret')
+                    ->and((string) $exception)->not->toContain('zq32secret');
+            });
+    });
 
     it('never shows a value bound to a block the library refuses', function (): void {
         expect(fn (): Execution => connect()->run('begin :n := to_number(:text); end;', ['n' => new Out\Number(), 'text' => ['zq32secret']]))
@@ -76,7 +86,8 @@ describe('secrets', function (): void {
         expect(fn (): Execution => connect()->procedure('bind_echo', ['p_value' => 'zq32secret']))
             ->toThrow(function (QueryException $exception): void {
                 expect($exception->getMessage())->not->toContain('zq32secret')
-                    ->and($exception->sql())->not->toContain('zq32secret');
+                    ->and($exception->sql())->not->toContain('zq32secret')
+                    ->and((string) $exception)->not->toContain('zq32secret');
             });
     });
 
@@ -92,7 +103,8 @@ describe('secrets', function (): void {
         expect(fn (): float | int | string | null => connect()->function('bind_number', ['p_value' => 'zq32secret'])->number())
             ->toThrow(function (QueryException $exception): void {
                 expect($exception->getMessage())->not->toContain('zq32secret')
-                    ->and($exception->sql())->not->toContain('zq32secret');
+                    ->and($exception->sql())->not->toContain('zq32secret')
+                    ->and((string) $exception)->not->toContain('zq32secret');
             });
     });
 
