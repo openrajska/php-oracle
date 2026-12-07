@@ -11,7 +11,6 @@ use JsonSerializable;
 use Override;
 use Rajska\Oracle\Database\Binds\In;
 use Rajska\Oracle\Database\Binds\Out;
-use Rajska\Oracle\Database\Contracts\Driver\Locator;
 use Rajska\Oracle\Database\Contracts\Driver\Response;
 use Rajska\Oracle\Database\Exceptions\UsageException;
 use Rajska\Oracle\Database\Tests\Driver\TestCase;
@@ -40,19 +39,6 @@ enum Suit
 {
     case Hearts;
     case Spades;
-}
-
-/**
- * A date that is also `Stringable`, as Carbon is: it must fail as a
- * DateTimeInterface, never bind as its text.
- */
-final class StringableDate extends DateTimeImmutable implements Stringable
-{
-    #[Override]
-    public function __toString(): string
-    {
-        return $this->format('Y-m-d H:i:s');
-    }
 }
 
 beforeEach(function (): void {
@@ -157,7 +143,7 @@ describe('plain binds', function (): void {
         )->outValues();
 
         expect($bound)->toBe(['type' => [$type]])
-            ->and(readLob(value($connection, 'select text_value from bind_lobs')))->toBe($value);
+            ->and(read(value($connection, 'select text_value from bind_lobs')))->toBe($value);
     })->with([
         [4000, 'VARCHAR2'],
         [4001, 'VARCHAR2'],
@@ -243,7 +229,13 @@ describe('bind mistakes', function (): void {
     })->with([
         'a DateTimeImmutable' => [['v' => new DateTimeImmutable()], 'select :v from dual', 'use In\Date or In\Timestamp'],
         'a DateTime' => [['v' => new DateTime()], 'select :v from dual', 'use In\Date or In\Timestamp'],
-        'a Stringable date, as Carbon' => [['v' => new StringableDate()], 'select :v from dual', 'use In\Date or In\Timestamp'],
+        'a Stringable date, as Carbon' => [['v' => new class extends DateTimeImmutable implements Stringable {
+            #[Override]
+            public function __toString(): string
+            {
+                return $this->format('Y-m-d H:i:s');
+            }
+        }], 'select :v from dual', 'use In\Date or In\Timestamp'],
         'an array' => [['v' => [1, 2]], 'select :v from dual', 'use In\Json'],
         'a JsonSerializable' => [['v' => new class implements JsonSerializable {
             #[Override]
@@ -296,14 +288,3 @@ describe('bind mistakes', function (): void {
             ->and(value($connection, 'select :v from dual', ['v' => 1]))->toBe(1);
     });
 });
-
-function readLob(mixed $lob): string
-{
-    assert($lob instanceof Locator);
-    $read = '';
-    while (($chunk = $lob->readChunk()) !== '') {
-        $read .= $chunk;
-    }
-
-    return $read;
-}

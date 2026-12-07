@@ -16,6 +16,7 @@ use Rajska\Oracle\Database\Tests\TestCase as BaseTestCase;
  */
 abstract class TestCase extends BaseTestCase
 {
+    use InteractsWithConnectConfig;
     use InteractsWithSessions;
 
     /** @var list<Session> */

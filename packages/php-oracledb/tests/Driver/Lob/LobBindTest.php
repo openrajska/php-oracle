@@ -9,7 +9,6 @@ use Rajska\Oracle\Database\Binds\In;
 use Rajska\Oracle\Database\Binds\InOut;
 use Rajska\Oracle\Database\Binds\Out;
 use Rajska\Oracle\Database\Contracts\Driver\Cursor;
-use Rajska\Oracle\Database\Contracts\Driver\Locator;
 use Rajska\Oracle\Database\Contracts\Driver\Response;
 use Rajska\Oracle\Database\Exceptions\UsageException;
 use Rajska\Oracle\Database\Tests\Driver\TestCase;
@@ -79,8 +78,8 @@ describe('lob binds', function (): void {
         ['clob', ['i' => new In\Clob("h\u{e9}llo \u{65e5}\u{672c} \u{1f600}"), 'o' => new Out\Clob(), 'io' => new InOut\Clob('ab')], ["h\u{e9}llo \u{65e5}\u{672c} \u{1f600}", 'ab']],
         ['nclob', ['i' => new In\NClob("h\u{e9}llo \u{65e5}\u{672c} \u{1f600}"), 'o' => new Out\NClob(), 'io' => new InOut\NClob('é日')], ["h\u{e9}llo \u{65e5}\u{672c} \u{1f600}", 'é日']],
         ['blob', ['i' => new In\Blob("\x00\xff\x80"), 'o' => new Out\Blob(), 'io' => new InOut\Blob("\x01\x02")], ["\x00\xff\x80", "\x01\x02"]],
-        ['clob', ['i' => new In\Clob(stream("h\u{e9}llo \u{65e5}\u{672c} \u{1f600}")), 'o' => new Out\Clob(), 'io' => new InOut\Clob(stream('ab'))], ["h\u{e9}llo \u{65e5}\u{672c} \u{1f600}", 'ab']],
-        ['blob', ['i' => new In\Blob(stream("\x00\xff\x80")), 'o' => new Out\Blob(), 'io' => new InOut\Blob(stream("\x01\x02"))], ["\x00\xff\x80", "\x01\x02"]],
+        ['clob', fn (): array => ['i' => new In\Clob(stream("h\u{e9}llo \u{65e5}\u{672c} \u{1f600}")), 'o' => new Out\Clob(), 'io' => new InOut\Clob(stream('ab'))], ["h\u{e9}llo \u{65e5}\u{672c} \u{1f600}", 'ab']],
+        ['blob', fn (): array => ['i' => new In\Blob(stream("\x00\xff\x80")), 'o' => new Out\Blob(), 'io' => new InOut\Blob(stream("\x01\x02"))], ["\x00\xff\x80", "\x01\x02"]],
         ['clob', ['i' => new In\Clob(''), 'o' => new Out\Clob(), 'io' => new InOut\Clob('kept')], ['', 'kept']],
         ['blob', ['i' => new In\Blob(''), 'o' => new Out\Blob(), 'io' => new InOut\Blob("\xff")], ['', "\xff"]],
     ]);
@@ -249,8 +248,8 @@ describe('invalid values', function (): void {
             ->and(value($connection, 'select 1 from dual'))->toBe(1);
     })->with([
         [new In\Clob("ok \xff"), "Bind 'v': the string is not valid UTF-8; bind binary data with In\\Raw or In\\Blob."],
-        [new In\NClob(stream(str_repeat('a', 10) . "\xff")), "Bind 'v': the stream is not valid UTF-8 at byte 10; bind binary data with In\\Blob."],
-        'a stream ending inside a character' => [new In\Clob(stream("ends inside \xe6\x97")), "Bind 'v': the stream is not valid UTF-8 at byte 12; bind binary data with In\\Blob."],
+        [fn (): In\NClob => new In\NClob(stream(str_repeat('a', 10) . "\xff")), "Bind 'v': the stream is not valid UTF-8 at byte 10; bind binary data with In\\Blob."],
+        'a stream ending inside a character' => [fn (): In\Clob => new In\Clob(stream("ends inside \xe6\x97")), "Bind 'v': the stream is not valid UTF-8 at byte 12; bind binary data with In\\Blob."],
     ]);
 
     it('should not be able to build a lob bind from a value that is neither a string nor a stream', function (string $class, mixed $value, string $message): void {
@@ -300,50 +299,3 @@ describe('returning into', function (): void {
             ->and([read($firstBinary), read($secondBinary)])->toBe(["\x01", "\x02"]);
     });
 });
-
-/**
- * @return resource
- */
-function stream(string $contents)
-{
-    $stream = fopen('php://memory', 'w+b');
-    assert(\is_resource($stream));
-    fwrite($stream, $contents);
-    rewind($stream);
-
-    return $stream;
-}
-
-function read(mixed $lob): string
-{
-    assert($lob instanceof Locator);
-    $contents = '';
-    while (($chunk = $lob->readChunk()) !== '') {
-        $contents .= $chunk;
-    }
-
-    return $contents;
-}
-
-/**
- * lob_binds row 4's CLOB: 262,144 lines of 64 characters; line n is the
- * 8-digit n, a space, `ação café 日本`, a space, 41 `x` and LF (71 bytes).
- */
-function largeText(): string
-{
-    $tail = " a\u{e7}\u{e3}o caf\u{e9} \u{65e5}\u{672c} " . str_repeat('x', 41) . "\n";
-    $text = '';
-    for ($line = 1; $line <= 262_144; ++$line) {
-        $text .= \sprintf('%08d', $line) . $tail;
-    }
-
-    return $text;
-}
-
-/**
- * lob_binds row 4's BLOB: the byte at offset k is k mod 256.
- */
-function largeBinary(): string
-{
-    return str_repeat(implode('', array_map(\chr(...), range(0, 255))), 65_536);
-}

@@ -230,12 +230,21 @@ describe('temporal binds', function (): void {
         ],
         [
             'interval day to second',
-            fn (): array => ['i' => new In\IntervalDs(interval(d: 3, h: 4, i: 5, s: 6, f: 0.789)), 'o' => new Out\IntervalDs(), 'io' => new InOut\IntervalDs(interval(d: 6, h: 8, i: 10, s: 13, f: 0.578))],
+            fn (): array => [
+                'i' => new In\IntervalDs(DateInterval::createFromDateString('3 days 4 hours 5 minutes 6 seconds 789 msec')),
+                'o' => new Out\IntervalDs(),
+                'io' => new InOut\IntervalDs(DateInterval::createFromDateString('6 days 8 hours 10 minutes 13 seconds 578 msec')),
+            ],
             ['+0Y0M3DT4H5M6S.789000', '+0Y0M6DT8H10M13S.578000'],
         ],
         [
             'interval day to second',
-            fn (): array => ['i' => new In\IntervalDs(interval(h: 36, invert: true)), 'o' => new Out\IntervalDs(), 'io' => new InOut\IntervalDs(interval(h: 36))],
+            function (): array {
+                $negative = new DateInterval('PT36H');
+                $negative->invert = 1;
+
+                return ['i' => new In\IntervalDs($negative), 'o' => new Out\IntervalDs(), 'io' => new InOut\IntervalDs(new DateInterval('PT36H'))];
+            },
             ['-0Y0M1DT12H0M0S.000000', '+0Y0M1DT12H0M0S.000000'],
         ],
         [
@@ -245,7 +254,12 @@ describe('temporal binds', function (): void {
         ],
         [
             'interval year to month',
-            fn (): array => ['i' => new In\IntervalYm(interval(m: 14, invert: true)), 'o' => new Out\IntervalYm(), 'io' => new InOut\IntervalYm(interval(m: 14, invert: true))],
+            function (): array {
+                $negative = new DateInterval('P14M');
+                $negative->invert = 1;
+
+                return ['i' => new In\IntervalYm($negative), 'o' => new Out\IntervalYm(), 'io' => new InOut\IntervalYm($negative)];
+            },
             ['-1Y2M0DT0H0M0S.000000', '-1Y2M0DT0H0M0S.000000'],
         ],
     ]);
@@ -291,29 +305,38 @@ describe('temporal binds', function (): void {
         [InOut\IntervalDs::class, new DateInterval('P1M2D'), 'An INTERVAL DAY TO SECOND bind takes days and smaller units'],
         [In\IntervalYm::class, new DateInterval('P1Y1D'), 'An INTERVAL YEAR TO MONTH bind takes years and months only'],
         [InOut\IntervalYm::class, new DateInterval('PT1S'), 'An INTERVAL YEAR TO MONTH bind takes years and months only'],
-        [In\IntervalYm::class, interval(y: 1, f: 0.5), 'An INTERVAL YEAR TO MONTH bind takes years and months only'],
+        [In\IntervalYm::class, DateInterval::createFromDateString('1 year 500 msec'), 'An INTERVAL YEAR TO MONTH bind takes years and months only'],
     ]);
 
-    it('should not be able to build an interval bind too large for its type', function (string $class, DateInterval $interval, string $message): void {
-        expect(fn (): object => new $class($interval))->toThrow(UsageException::class, $message);
+    it('should not be able to build an interval day to second bind beyond 999999999 days', function (string $field, int $amount): void {
+        $interval = new DateInterval('PT0S');
+        $interval->$field = $amount;
+
+        expect(fn (): In\IntervalDs => new In\IntervalDs($interval))
+            ->toThrow(UsageException::class, 'An INTERVAL DAY TO SECOND bind takes at most 999999999 days, but the DateInterval adds up to more.');
     })->with([
-        [In\IntervalDs::class, interval(d: 1_000_000_000), 'An INTERVAL DAY TO SECOND bind takes at most 999999999 days, but the DateInterval adds up to more.'],
-        [In\IntervalDs::class, interval(d: \PHP_INT_MAX), 'An INTERVAL DAY TO SECOND bind takes at most 999999999 days, but the DateInterval adds up to more.'],
-        [In\IntervalDs::class, interval(h: intdiv(\PHP_INT_MAX, 1000)), 'An INTERVAL DAY TO SECOND bind takes at most 999999999 days, but the DateInterval adds up to more.'],
-        [InOut\IntervalDs::class, interval(i: \PHP_INT_MAX), 'An INTERVAL DAY TO SECOND bind takes at most 999999999 days, but the DateInterval adds up to more.'],
-        [In\IntervalDs::class, interval(s: \PHP_INT_MAX), 'An INTERVAL DAY TO SECOND bind takes at most 999999999 days, but the DateInterval adds up to more.'],
-        [InOut\IntervalYm::class, interval(y: 1_000_000_000), 'An INTERVAL YEAR TO MONTH bind takes at most 999999999 years, but the DateInterval adds up to more.'],
-        [In\IntervalYm::class, interval(y: intdiv(\PHP_INT_MAX, 6)), 'An INTERVAL YEAR TO MONTH bind takes at most 999999999 years, but the DateInterval adds up to more.'],
-        [InOut\IntervalYm::class, interval(y: \PHP_INT_MAX), 'An INTERVAL YEAR TO MONTH bind takes at most 999999999 years, but the DateInterval adds up to more.'],
+        ['d', 1_000_000_000],
+        ['d', \PHP_INT_MAX],
+        ['h', intdiv(\PHP_INT_MAX, 1000)],
+        ['i', \PHP_INT_MAX],
+        ['s', \PHP_INT_MAX],
     ]);
+
+    it('should not be able to build an interval year to month bind beyond 999999999 years', function (int $years): void {
+        $interval = new DateInterval('P0Y');
+        $interval->y = $years;
+
+        expect(fn (): InOut\IntervalYm => new InOut\IntervalYm($interval))
+            ->toThrow(UsageException::class, 'An INTERVAL YEAR TO MONTH bind takes at most 999999999 years, but the DateInterval adds up to more.');
+    })->with([1_000_000_000, intdiv(\PHP_INT_MAX, 6), \PHP_INT_MAX]);
 
     it('should be able to bind the largest interval of each type', function (In\IntervalDs | In\IntervalYm $bind, string $text): void {
         $read = value(session(), 'select to_char(:v) from dual', ['v' => $bind]);
 
         expect($read)->toBe($text);
     })->with([
-        [fn (): In\IntervalDs => new In\IntervalDs(interval(d: 999_999_999)), '+999999999 00:00:00.000000000'],
-        [fn (): In\IntervalYm => new In\IntervalYm(interval(y: -999_999_999)), '-999999999-00'],
+        [fn (): In\IntervalDs => new In\IntervalDs(new DateInterval('P999999999D')), '+999999999 00:00:00.000000000'],
+        [fn (): In\IntervalYm => new In\IntervalYm(DateInterval::createFromDateString('-999999999 years')), '-999999999-00'],
     ]);
 });
 
@@ -560,22 +583,3 @@ describe('out values', function (): void {
         expect($execution->outValues())->toBe(['lob' => ['a']]);
     });
 });
-
-/**
- * A `DateInterval` with the fields given, beyond what an interval spec can
- * write.
- */
-function interval(int $y = 0, int $m = 0, int $d = 0, int $h = 0, int $i = 0, int $s = 0, float $f = 0.0, bool $invert = false): DateInterval
-{
-    $interval = new DateInterval('PT0S');
-    $interval->y = $y;
-    $interval->m = $m;
-    $interval->d = $d;
-    $interval->h = $h;
-    $interval->i = $i;
-    $interval->s = $s;
-    $interval->f = $f;
-    $interval->invert = $invert ? 1 : 0;
-
-    return $interval;
-}

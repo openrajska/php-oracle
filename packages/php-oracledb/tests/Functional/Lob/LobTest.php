@@ -92,15 +92,16 @@ describe('reading lobs', function (): void {
     it('should be able to read a lob column as a lob of its type', function (): void {
         $row = connect()->select('select text_value, binary_value from lobs where id = 1')->first();
 
-        assert($row !== null);
-        $text = lob($row['TEXT_VALUE']);
-        $binary = lob($row['BINARY_VALUE']);
+        $text = $row['TEXT_VALUE'] ?? null;
+        $binary = $row['BINARY_VALUE'] ?? null;
+        assert($text instanceof Lob && $binary instanceof Lob);
         expect([$text->type(), $text->size(), $text->contents()])->toBe([Type::Clob, 19, 'Hello, LOB! Ação 日本'])
             ->and([$binary->type(), $binary->size(), $binary->contents()])->toBe([Type::Blob, 4, "\xde\xad\xbe\xef"]);
     });
 
     it('gives no contents once every byte was read', function (): void {
-        $lob = lob(connect()->select('select text_value from lobs where id = 1')->value());
+        $lob = connect()->select('select text_value from lobs where id = 1')->value();
+        assert($lob instanceof Lob);
         $lob->contents();
 
         $rest = $lob->contents();
@@ -109,7 +110,8 @@ describe('reading lobs', function (): void {
     });
 
     it('gives an empty stream once every byte was read', function (): void {
-        $lob = lob(connect()->select('select text_value from lobs where id = 1')->value());
+        $lob = connect()->select('select text_value from lobs where id = 1')->value();
+        assert($lob instanceof Lob);
         $lob->contents();
 
         $rest = stream_get_contents($lob->stream());
@@ -120,7 +122,9 @@ describe('reading lobs', function (): void {
 
 describe('streaming', function (): void {
     it('should be able to stream a 16 mib clob exactly', function (): void {
-        $stream = lob(connect()->select('select text_value from lobs where id = 4')->value())->stream();
+        $lob = connect()->select('select text_value from lobs where id = 4')->value();
+        assert($lob instanceof Lob);
+        $stream = $lob->stream();
 
         $contents = (string) stream_get_contents($stream);
 
@@ -129,7 +133,9 @@ describe('streaming', function (): void {
     });
 
     it('should be able to stream a 16 mib blob exactly', function (): void {
-        $stream = lob(connect()->select('select binary_value from lobs where id = 4')->value())->stream();
+        $lob = connect()->select('select binary_value from lobs where id = 4')->value();
+        assert($lob instanceof Lob);
+        $stream = $lob->stream();
 
         $contents = (string) stream_get_contents($stream);
 
@@ -189,7 +195,9 @@ describe('in binds', function (): void {
 
         $connection->run("insert into lobs (id, label, text_value) values (100, 'written', :text)", ['text' => new In\Clob($file)]);
 
-        expect(lob($connection->select('select text_value from lobs where id = 100')->value())->contents())->toBe(str_repeat("Ação 日本\n", 100_000));
+        $written = $connection->select('select text_value from lobs where id = 100')->value();
+        assert($written instanceof Lob);
+        expect($written->contents())->toBe(str_repeat("Ação 日本\n", 100_000));
     });
 
     it('should be able to write a string into a blob', function (): void {
@@ -197,7 +205,9 @@ describe('in binds', function (): void {
 
         $connection->run("insert into lobs (id, label, binary_value) values (100, 'written', :binary)", ['binary' => new In\Blob("\x00\xff")]);
 
-        expect(lob($connection->select('select binary_value from lobs where id = 100')->value())->contents())->toBe("\x00\xff");
+        $written = $connection->select('select binary_value from lobs where id = 100')->value();
+        assert($written instanceof Lob);
+        expect($written->contents())->toBe("\x00\xff");
     });
 
     it('sends a supplemental character to an nclob as two code units', function (): void {
@@ -252,8 +262,9 @@ describe('function results', function (): void {
     it('should be able to read the clob a function returns', function (string $terminal, string $function, Type $type): void {
         $pending = connect()->function($function);
 
-        $lob = lob($pending->$terminal());
+        $lob = $pending->$terminal();
 
+        assert($lob instanceof Lob);
         expect([$lob->type(), $lob->contents()])->toBe([$type, 'Ação 日本']);
     })->with([
         ['clob', 'lob_clob', Type::Clob],
@@ -263,16 +274,18 @@ describe('function results', function (): void {
     it('should be able to read the blob a function returns', function (): void {
         $pending = connect()->function('lob_blob');
 
-        $lob = lob($pending->blob());
+        $lob = $pending->blob();
 
+        assert($lob instanceof Lob);
         expect([$lob->type(), $lob->contents()])->toBe([Type::Blob, "\xde\xad\xbe\xef"]);
     });
 
     it('should be able to read an empty lob a function returns', function (string $terminal, string $function): void {
         $pending = connect()->function($function, ['p_empty' => true]);
 
-        $lob = lob($pending->$terminal());
+        $lob = $pending->$terminal();
 
+        assert($lob instanceof Lob);
         expect($lob->size())->toBe(0);
     })->with('lob functions');
 
@@ -312,33 +325,3 @@ describe('function results', function (): void {
         expect($value)->toBeNull();
     })->with('lob functions');
 });
-
-function lob(mixed $value): Lob
-{
-    assert($value instanceof Lob);
-
-    return $value;
-}
-
-/**
- * Row 4's CLOB: 262,144 lines of 64 characters; line n is the 8-digit n, a
- * space, `ação café 日本`, a space, 41 `x` and LF (71 bytes).
- */
-function largeText(): string
-{
-    $tail = " a\u{e7}\u{e3}o caf\u{e9} \u{65e5}\u{672c} " . str_repeat('x', 41) . "\n";
-    $text = '';
-    for ($line = 1; $line <= 262_144; ++$line) {
-        $text .= \sprintf('%08d', $line) . $tail;
-    }
-
-    return $text;
-}
-
-/**
- * Row 4's BLOB: the byte at offset k is k mod 256.
- */
-function largeBinary(): string
-{
-    return str_repeat(implode('', array_map(\chr(...), range(0, 255))), 65_536);
-}

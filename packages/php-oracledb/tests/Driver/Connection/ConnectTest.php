@@ -4,36 +4,15 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Tests\Driver\Connection\ConnectTest;
 
-use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
 use Rajska\Oracle\Database\Driver\ExtensionManager;
 use Rajska\Oracle\Database\Exceptions\ConfigurationException;
 use Rajska\Oracle\Database\Exceptions\ConnectionException;
 use Rajska\Oracle\Database\Exceptions\UniqueViolationException;
 use Rajska\Oracle\Database\Tests\Driver\TestCase;
-use ReflectionClass;
 use RuntimeException;
-use WeakMap;
 
 uses(TestCase::class);
-
-beforeEach(function (): void {
-    $this->tnsAdmin = getenv('TNS_ADMIN');
-    $this->directories = [];
-});
-
-afterEach(function (): void {
-    putenv($this->tnsAdmin === false ? 'TNS_ADMIN' : "TNS_ADMIN=$this->tnsAdmin");
-
-    /** @var list<string> $directories */
-    $directories = $this->directories;
-    foreach ($directories as $directory) {
-        foreach (glob("$directory/*") ?: [] as $file) {
-            unlink($file);
-        }
-        rmdir($directory);
-    }
-});
 
 dataset('pooled or standalone', ['pooled' => [false], 'standalone' => [true]]);
 
@@ -65,7 +44,7 @@ describe('connecting', function (): void {
     });
 
     it('should be able to connect through a tns alias from tns admin', function (): void {
-        putenv('TNS_ADMIN=' . tnsnames(['other, RAJSKA_TEST' => $this->config()->dsn]));
+        tnsAdmin(['other, RAJSKA_TEST' => $this->config()->dsn]);
 
         $connection = session(dsn: 'rajska_test');
 
@@ -167,7 +146,7 @@ describe('connect strings', function (): void {
     });
 
     it('should not be able to connect through a tns alias from tns admin whose entry has easy connect plus parameters, before any network io', function (): void {
-        putenv('TNS_ADMIN=' . tnsnames(['nowhere_plus' => '192.0.2.1:1521/FREEPDB1?transport_connect_timeout=5']));
+        tnsAdmin(['nowhere_plus' => '192.0.2.1:1521/FREEPDB1?transport_connect_timeout=5']);
         $started = microtime(true);
 
         expect(fn (): Session => session(dsn: 'NOWHERE_PLUS'))
@@ -214,7 +193,7 @@ describe('extension versions', function (): void {
 
 describe('tls', function (): void {
     it('should be able to connect through a private ca with its pem wallet', function (bool $standalone): void {
-        $dsn = variable('ORACLE_TLS_CONNECT_STRING');
+        $dsn = connectString('ORACLE_TLS_CONNECT_STRING');
 
         $connection = session(dsn: $dsn, walletLocation: wallet('ca'), standalone: $standalone, connectTimeout: $this->ownPool()['connectTimeout']);
 
@@ -222,7 +201,7 @@ describe('tls', function (): void {
     })->with('pooled or standalone');
 
     it('should be able to connect over mtls with a plain client key', function (bool $standalone): void {
-        $dsn = variable('ORACLE_MTLS_CONNECT_STRING');
+        $dsn = connectString('ORACLE_MTLS_CONNECT_STRING');
 
         $connection = session(dsn: $dsn, walletLocation: wallet('mtls'), standalone: $standalone, connectTimeout: $this->ownPool()['connectTimeout']);
 
@@ -230,7 +209,7 @@ describe('tls', function (): void {
     })->with('pooled or standalone');
 
     it('should be able to connect over mtls with an encrypted client key', function (bool $standalone): void {
-        $dsn = variable('ORACLE_MTLS_CONNECT_STRING');
+        $dsn = connectString('ORACLE_MTLS_CONNECT_STRING');
 
         $connection = session(
             dsn: $dsn,
@@ -244,13 +223,13 @@ describe('tls', function (): void {
     })->with('pooled or standalone');
 
     it('should not be able to connect to a server signed by a root it was not given', function (): void {
-        $dsn = variable('ORACLE_TLS_CONNECT_STRING');
+        $dsn = connectString('ORACLE_TLS_CONNECT_STRING');
 
         expect(fn (): Session => session(dsn: $dsn))->toThrow(ConnectionException::class, 'UnknownIssuer');
     });
 
     it('should not be able to connect to a host name the certificate does not name', function (): void {
-        $dsn = variable('ORACLE_TLS_CONNECT_STRING');
+        $dsn = connectString('ORACLE_TLS_CONNECT_STRING');
         $host = (string) parse_url($dsn, PHP_URL_HOST);
         $address = gethostbyname($host);
         // The certificate names 127.0.0.1; any other loopback address reaches
@@ -282,7 +261,7 @@ describe('tls', function (): void {
 
     it('should not be able to open a wallet with a wrong password, and shows no secret', function (): void {
         $config = $this->config(
-            dsn: variable('ORACLE_MTLS_CONNECT_STRING'),
+            dsn: connectString('ORACLE_MTLS_CONNECT_STRING'),
             walletLocation: wallet('mtls-encrypted'),
             walletPassword: 'Wa11et-zq32secret',
             password: 'Pa55-zq32secret',
@@ -330,90 +309,3 @@ describe('secrets', function (): void {
             ->and(adapterHolds('Pa55-forgotten'))->toBeFalse();
     });
 });
-
-function adapterHolds(string $secret): bool
-{
-    $holds = static function (mixed $value) use (&$holds, $secret): bool {
-        if ($value === $secret) {
-            return true;
-        }
-        if (\is_array($value) || $value instanceof WeakMap) {
-            foreach ($value as $element) {
-                if ($holds($element)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    };
-
-    return $holds(new ReflectionClass(ExtensionManager::class)->getStaticProperties());
-}
-
-/**
- * A new directory holding a tnsnames.ora with these entries.
- *
- * @param array<string, string> $entries
- */
-function tnsnames(array $entries): string
-{
-    $directory = sys_get_temp_dir() . '/rajska-tns-' . bin2hex(random_bytes(6));
-    mkdir($directory);
-    $test = test();
-    $test->directories = [...$test->directories, $directory];
-
-    $text = "# Written by ConnectTest.\n";
-    foreach ($entries as $names => $value) {
-        $text .= "$names =\n  $value\n\n";
-    }
-    file_put_contents("$directory/tnsnames.ora", $text);
-
-    return $directory;
-}
-
-/**
- * A connect target from the environment; the test is skipped when it is not
- * set.
- */
-function variable(string $name): string
-{
-    $value = getenv($name);
-    if ($value === false || $value === '') {
-        PHPUnitTestCase::markTestSkipped("Set $name to run this test.");
-    }
-
-    return $value;
-}
-
-/**
- * A client wallet directory of fixtures/tls/client: ca, mtls,
- * mtls-encrypted, p12 or sso.
- */
-function wallet(string $name): string
-{
-    $path = \dirname(__DIR__, 5) . '/fixtures/tls/client/' . $name;
-    if (! is_dir($path)) {
-        throw new RuntimeException("No client wallet at $path.");
-    }
-
-    return $path;
-}
-
-/**
- * The same target as an Easy Connect string such as `oracle:1521/FREEPDB1`,
- * as a full descriptor.
- */
-function descriptor(string $easyConnect): string
-{
-    if (preg_match('~^([^:/]+)(?::(\d+))?/([\w.]+)$~', $easyConnect, $m) !== 1) {
-        throw new RuntimeException("Not a plain Easy Connect string: $easyConnect");
-    }
-
-    return \sprintf(
-        '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=%s)(PORT=%d))(CONNECT_DATA=(SERVICE_NAME=%s)))',
-        $m[1],
-        $m[2] !== '' ? (int) $m[2] : 1521,
-        $m[3],
-    );
-}

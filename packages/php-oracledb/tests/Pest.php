@@ -178,3 +178,104 @@ function sortedKeys(mixed $value): mixed
 {
     return test()->sortedKeys($value);
 }
+
+/**
+ * Every chunk of a Driver LOB Locator, from where its reads stand.
+ */
+function read(mixed $lob): string
+{
+    return test()->read($lob);
+}
+
+/**
+ * Driver rows with each LOB read to its contents, and contents longer than
+ * 1 KiB replaced by their MD5.
+ *
+ * @param list<array<int|string, mixed>> $rows
+ *
+ * @return list<array<int|string, mixed>>
+ */
+function comparable(array $rows): array
+{
+    return test()->comparable($rows);
+}
+
+/**
+ * The large CLOB the LOB tests seed as row 4.
+ */
+function largeText(): string
+{
+    return test()->largeText();
+}
+
+/**
+ * The large BLOB the LOB tests seed as row 4.
+ */
+function largeBinary(): string
+{
+    return test()->largeBinary();
+}
+
+/**
+ * An open stream at the start of $contents.
+ *
+ * @return resource
+ */
+function stream(string $contents)
+{
+    return test()->stream($contents);
+}
+
+/**
+ * The same target as an Easy Connect string, as a full descriptor.
+ */
+function descriptor(string $easyConnect): string
+{
+    return test()->descriptor($easyConnect);
+}
+
+/**
+ * A new directory holding a tnsnames.ora with these entries, removed after
+ * the test.
+ *
+ * @param array<string, string> $entries
+ */
+function tnsnames(array $entries): string
+{
+    return test()->tnsnames($entries);
+}
+
+/**
+ * Points TNS_ADMIN at a new tnsnames.ora with these entries until the test
+ * ends.
+ *
+ * @param array<string, string> $entries
+ */
+function tnsAdmin(array $entries): void
+{
+    test()->tnsAdmin($entries);
+}
+
+/**
+ * A connect string from the environment; the test is skipped without it.
+ */
+function connectString(string $variable): string
+{
+    return test()->connectString($variable);
+}
+
+/**
+ * A client wallet directory of fixtures/tls/client.
+ */
+function wallet(string $name): string
+{
+    return test()->wallet($name);
+}
+
+/**
+ * Whether the ExtensionManager still holds $secret.
+ */
+function adapterHolds(string $secret): bool
+{
+    return test()->adapterHolds($secret);
+}

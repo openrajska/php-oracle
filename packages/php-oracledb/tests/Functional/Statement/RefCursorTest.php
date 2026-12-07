@@ -6,7 +6,6 @@ namespace Rajska\Oracle\Database\Tests\Functional\Statement\RefCursorTest;
 
 use Rajska\Oracle\Database\Binds\InOut;
 use Rajska\Oracle\Database\Binds\Out;
-use Rajska\Oracle\Database\Connection;
 use Rajska\Oracle\Database\DataType\Type;
 use Rajska\Oracle\Database\Exceptions\UnsupportedException;
 use Rajska\Oracle\Database\Exceptions\UsageException;
@@ -102,18 +101,24 @@ beforeEach(function (): void {
 
 describe('ref cursors', function (): void {
     it('should be able to read the ref cursors of a procedure next to its scalars', function (): void {
-        $execution = report(connect());
+        $execution = connect()->procedure('ref_cursors.report', [
+            'p_limit' => 250,
+            'io_label' => new InOut\Varchar('total'),
+            'o_items' => new Out\RefCursor(),
+            'o_categories' => new Out\RefCursor(),
+            'o_total' => new Out\Number(),
+        ]);
 
         expect($execution)->toHaveOutValues(['io_label' => 'total!', 'o_total' => 250])
             ->and($execution->out('o_items')->cursor()->value())->toBe(1);
     });
 
     it('gives the same cursor every time a ref cursor is read', function (): void {
-        $execution = report(connect());
+        $execution = connect()->procedure('ref_cursors.names', ['io_names' => new Out\RefCursor()]);
 
-        $items = $execution->out('o_items')->cursor();
+        $names = $execution->out('io_names')->cursor();
 
-        expect($execution->out('o_items')->cursor())->toBe($items);
+        expect($execution->out('io_names')->cursor())->toBe($names);
     });
 
     it('should be able to read the ref cursor a procedure opened for an in out parameter', function (): void {
@@ -316,14 +321,3 @@ describe('nested cursors', function (): void {
         expect($levels->all())->toBe([['N' => 1], ['N' => 2], ['N' => 3]]);
     });
 });
-
-function report(Connection $connection): Execution
-{
-    return $connection->procedure('ref_cursors.report', [
-        'p_limit' => 250,
-        'io_label' => new InOut\Varchar('total'),
-        'o_items' => new Out\RefCursor(),
-        'o_categories' => new Out\RefCursor(),
-        'o_total' => new Out\Number(),
-    ]);
-}

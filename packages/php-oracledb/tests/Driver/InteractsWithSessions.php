@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Rajska\Oracle\Database\Tests\Driver;
 
 use Rajska\Oracle\Database\Contracts\Driver\Cursor;
+use Rajska\Oracle\Database\Contracts\Driver\Locator;
 use Rajska\Oracle\Database\Contracts\Driver\Session;
 use Rajska\Oracle\Database\Driver\Options;
 use Rajska\Oracle\Database\Statement\KeyCase;
@@ -13,7 +14,8 @@ use Rajska\Oracle\Database\Statement\ValueMapping;
 
 /**
  * What a Driver test reads through a Session besides the code under test:
- * Options with defaults, a query's Cursor, its rows or its first value.
+ * Options with defaults, a query's Cursor, its rows or its first value, and
+ * the contents of a LOB Locator.
  */
 trait InteractsWithSessions
 {
@@ -103,5 +105,36 @@ trait InteractsWithSessions
         }
 
         return array_map($this->sortedKeys(...), $value);
+    }
+
+    /**
+     * Every chunk of a LOB Locator, from where its reads stand.
+     */
+    public function read(mixed $lob): string
+    {
+        self::assertInstanceOf(Locator::class, $lob);
+        $contents = '';
+        while (($chunk = $lob->readChunk()) !== '') {
+            $contents .= $chunk;
+        }
+
+        return $contents;
+    }
+
+    /**
+     * The rows with each LOB read to its contents, and contents longer than
+     * 1 KiB replaced by their MD5, so that rows compare readably.
+     *
+     * @param list<array<int|string, mixed>> $rows
+     *
+     * @return list<array<int|string, mixed>>
+     */
+    public function comparable(array $rows): array
+    {
+        return array_map(fn (array $row): array => array_map(function (mixed $value): mixed {
+            $value = $value instanceof Locator ? $this->read($value) : $value;
+
+            return \is_string($value) && \strlen($value) > 1024 ? md5($value) : $value;
+        }, $row), $rows);
     }
 }
