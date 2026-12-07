@@ -528,7 +528,7 @@ describe('function results', function (): void {
     it('should be able to read dates as php objects in the php zone', function (string $terminal, string $function, string $expected): void {
         $value = inTimeZone('America/Sao_Paulo', fn (): mixed => connect()->function($function)->$terminal());
 
-        expect(temporalText($value))->toBe($expected);
+        expect($value)->toMatchTemporal($expected);
     })->with([
         ['date', 'call_pkg.f_date', '+2026-03-01 10:00:00.000000 America/Sao_Paulo'],
         ['timestamp', 'call_pkg.f_timestamp', '+2026-03-01 10:00:00.123456 America/Sao_Paulo'],

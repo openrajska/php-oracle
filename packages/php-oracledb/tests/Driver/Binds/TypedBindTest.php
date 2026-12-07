@@ -205,7 +205,7 @@ describe('temporal binds', function (): void {
 
         [$out] = $execution->outValues()['o'];
         [$inOut] = $execution->outValues()['io'];
-        expect([temporalText($out), temporalText($inOut)])->toBe($values);
+        expect([$out, $inOut])->toMatchTemporal($values);
     })->with([
         [
             'date',
@@ -522,12 +522,12 @@ describe('out values', function (): void {
         ));
 
         ['d' => [$date], 'ts' => [$timestamp], 'tz' => [$zoned], 'ltz' => [$local], 'd_io' => [$dateInOut], 'ltz_io' => [$localInOut]] = $execution->outValues();
-        expect(temporalText($date))->toBe('+2026-03-01 01:00:00.000000 America/Sao_Paulo')
-            ->and(temporalText($timestamp))->toBe('+2026-03-01 10:00:00.123456 America/Sao_Paulo')
-            ->and(temporalText($zoned))->toBe('+2026-03-01 10:00:00.500000 +05:45')
-            ->and(temporalText($local))->toBe('+2026-03-01 10:00:00.000000 America/Sao_Paulo')
-            ->and(temporalText($dateInOut))->toBe('+2026-03-02 10:00:00.000000 America/Sao_Paulo')
-            ->and(temporalText($localInOut))->toBe('+2026-03-01 10:00:00.000000 America/Sao_Paulo');
+        expect($date)->toMatchTemporal('+2026-03-01 01:00:00.000000 America/Sao_Paulo')
+            ->and($timestamp)->toMatchTemporal('+2026-03-01 10:00:00.123456 America/Sao_Paulo')
+            ->and($zoned)->toMatchTemporal('+2026-03-01 10:00:00.500000 +05:45')
+            ->and($local)->toMatchTemporal('+2026-03-01 10:00:00.000000 America/Sao_Paulo')
+            ->and($dateInOut)->toMatchTemporal('+2026-03-02 10:00:00.000000 America/Sao_Paulo')
+            ->and($localInOut)->toMatchTemporal('+2026-03-01 10:00:00.000000 America/Sao_Paulo');
     });
 
     it('should be able to read interval out values in either temporal mode', function (TemporalMode $temporals): void {
@@ -538,8 +538,8 @@ describe('out values', function (): void {
         );
 
         ['ds' => [$dayToSecond], 'ym' => [$yearToMonth]] = $execution->outValues();
-        expect(temporalText($dayToSecond))->toBe('+0Y0M1DT2H3M4S.500000')
-            ->and(temporalText($yearToMonth))->toBe('+1Y2M0DT0H0M0S.000000');
+        expect($dayToSecond)->toMatchTemporal('+0Y0M1DT2H3M4S.500000')
+            ->and($yearToMonth)->toMatchTemporal('+1Y2M0DT0H0M0S.000000');
     })->with([TemporalMode::Object, TemporalMode::String]);
 
     it('should be able to read a lob out value as a locator', function (): void {

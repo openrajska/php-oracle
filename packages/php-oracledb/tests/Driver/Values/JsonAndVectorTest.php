@@ -121,8 +121,7 @@ describe('json columns', function (): void {
             SQL));
 
         $sorted = sortedKeys($doc);
-        assert(\is_array($sorted));
-        expect(array_map(temporalText(...), $sorted))->toBe([
+        expect($sorted)->toMatchTemporal([
             'bd' => 0.1,
             'bf' => 0.1,
             'bytes' => "\x00\xff",
@@ -221,7 +220,7 @@ describe('json binds', function (): void {
             return value($session, 'select doc from jv_rows');
         });
 
-        expect(temporalText(sortedKeys($read)))->toBe($expected);
+        expect(sortedKeys($read))->toMatchTemporal($expected);
     })->with([
         'an associative array' => [['name' => 'Ada', 'tags' => ['x', 'y'], 'deep' => ['k' => null]], ['deep' => ['k' => null], 'name' => 'Ada', 'tags' => ['x', 'y']]],
         'a list' => [[1, 'two', true, null, [3]], [1, 'two', true, null, [3]]],
@@ -417,8 +416,7 @@ describe('json and vectors in plsql', function (): void {
         )->outValues()['doc'][0]);
 
         $sorted = sortedKeys($doc);
-        assert(\is_array($sorted));
-        expect(array_map(temporalText(...), $sorted))->toBe($expected);
+        expect($sorted)->toMatchTemporal($expected);
     })->with([
         'the default mapping' => [new ValueMapping(), ['half' => '0.5', 'ts' => '+2026-03-01 10:00:00.123456 UTC']],
         'float numbers and string temporals' => [new ValueMapping(numbers: NumberMode::Float, temporals: TemporalMode::String), ['half' => 0.5, 'ts' => '2026-03-01 10:00:00.123456789']],

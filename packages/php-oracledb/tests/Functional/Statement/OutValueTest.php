@@ -207,9 +207,9 @@ describe('dates and intervals', function (): void {
             ['d' => new Out\Date(), 'tz' => new Out\TimestampTz(), 'ds' => new Out\IntervalDs()],
         ));
 
-        expect(temporalText($execution->out('d')->dateTime()))->toBe('+2026-03-01 00:00:00.000000 UTC')
-            ->and(temporalText($execution->out('tz')->dateTime()))->toBe('+2026-03-01 10:00:00.000000 +05:45')
-            ->and(temporalText($execution->out('ds')->interval()))->toBe('+0Y0M1DT2H0M0S.000000');
+        expect($execution->out('d')->dateTime())->toMatchTemporal('+2026-03-01 00:00:00.000000 UTC')
+            ->and($execution->out('tz')->dateTime())->toMatchTemporal('+2026-03-01 10:00:00.000000 +05:45')
+            ->and($execution->out('ds')->interval())->toMatchTemporal('+0Y0M1DT2H0M0S.000000');
     });
 
     it('should not be able to read them with the getter of another kind', function (string $name, string $getter, string $message): void {

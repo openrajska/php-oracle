@@ -135,7 +135,7 @@ describe('dates and times', function (): void {
               from dual
             SQL)[0]);
 
-        expect(array_map(temporalText(...), $row))->toBe([
+        expect($row)->toMatchTemporal([
             'D' => '+2026-03-01 01:02:03.000000 America/Sao_Paulo',
             'T0' => '+2026-03-01 10:00:00.000000 America/Sao_Paulo',
             'T6' => '+2026-03-01 10:00:00.123456 America/Sao_Paulo',
@@ -167,7 +167,7 @@ describe('dates and times', function (): void {
             return [$fetched, value($session, 'select :v from dual', ['v' => new $class($fetched)])];
         });
 
-        expect(temporalText($readBack))->toBe(temporalText($fetched));
+        expect($readBack)->toMatchTemporal($fetched);
     })->with('wall clocks')->with('date binds');
 
     it('should be able to read the offset of a timestamp with time zone', function (): void {
@@ -180,7 +180,7 @@ describe('dates and times', function (): void {
               from dual
             SQL)[0];
 
-        expect(array_map(temporalText(...), $row))->toBe([
+        expect($row)->toMatchTemporal([
             'MINUS3' => '+2026-03-01 10:00:00.500000 -03:00',
             'PLUS545' => '+2026-03-01 10:00:00.123456 +05:45',
             'ZERO' => '+2026-03-01 10:00:00.000000 +00:00',
@@ -203,7 +203,7 @@ describe('dates and times', function (): void {
     it('should be able to read a bound date back with its offset', function (DateTimeInterface $date, string $expected): void {
         $readBack = inTimeZone('America/Sao_Paulo', fn (): mixed => value(session(), 'select :v from dual', ['v' => new In\TimestampTz($date)]));
 
-        expect(temporalText($readBack))->toBe($expected);
+        expect($readBack)->toMatchTemporal($expected);
     })->with([
         'a date in kathmandu' => [new DateTimeImmutable('2026-03-01 10:00:00.123456', new DateTimeZone('Asia/Kathmandu')), '+2026-03-01 10:00:00.123456 +05:45'],
         'a date in new york in summer' => [new DateTimeImmutable('2026-07-01 10:00:00', new DateTimeZone('America/New_York')), '+2026-07-01 10:00:00.000000 -04:00'],
@@ -239,7 +239,7 @@ describe('dates and times', function (): void {
               from dual
             SQL)[0]);
 
-        expect(array_map(temporalText(...), $row))->toBe(['INSTANT' => $expected, 'NOTHING' => null]);
+        expect($row)->toMatchTemporal(['INSTANT' => $expected, 'NOTHING' => null]);
     })->with([
         ['America/Sao_Paulo', '+2026-03-01 10:00:00.250000 America/Sao_Paulo'],
         ['Asia/Tokyo', '+2026-03-01 22:00:00.250000 Asia/Tokyo'],
@@ -262,7 +262,7 @@ describe('dates and times', function (): void {
               from dual
             SQL)[0];
 
-        expect(array_map(temporalText(...), $row))->toBe([
+        expect($row)->toMatchTemporal([
             'DS' => '+0Y0M3DT4H5M6S.789000',
             'NEGATIVE_DS' => '-0Y0M3DT4H5M6S.123456',
             'YM' => '+2Y5M0DT0H0M0S.000000',
@@ -287,7 +287,7 @@ describe('dates and times', function (): void {
               from dual
             SQL, options: $options)[0]);
 
-        expect(array_map(temporalText(...), $row))->toBe([
+        expect($row)->toMatchTemporal([
             'D' => '2026-03-01 01:00:00',
             'T0' => '2026-03-01 10:00:00.000000000',
             'T9' => '2026-03-01 10:00:00.123456789',
@@ -378,7 +378,7 @@ describe('unusual nls settings', function (): void {
                 SQL)[0];
         });
 
-        expect(array_map(temporalText(...), $row))->toBe([
+        expect($row)->toMatchTemporal([
             'NUM' => '12.5',
             'TINY' => '0.00001',
             'WHOLE' => 123456789,
@@ -432,7 +432,7 @@ describe('unusual nls settings', function (): void {
                 SQL, options: $options)[0];
         });
 
-        expect(array_map(temporalText(...), $row))->toBe([
+        expect($row)->toMatchTemporal([
             'D' => '2026-03-01 01:00:00',
             'T0' => '2026-03-01 10:00:00.000000000',
             'T9' => '2026-03-01 10:00:00.123456789',

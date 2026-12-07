@@ -319,8 +319,7 @@ describe('attributes', function (): void {
         $rows = inTimeZone('America/Sao_Paulo', fn (): array => rows($session, 'select value from obj_all_scalars_tab where id = 1'));
 
         $value = $rows[0]['VALUE'];
-        assert(\is_array($value));
-        expect(array_map(temporalText(...), $value))->toBe([
+        expect($value)->toMatchTemporal([
             'C_CHAR' => 'ab   ',
             'C_NCHAR' => 'ç    ',
             'C_VARCHAR' => 'héllo',
@@ -700,8 +699,7 @@ describe('binding a fetched value back', function (): void {
         $back = inTimeZone('Asia/Kathmandu', fn (): array => $session->execute('begin :o := :i; end;', ['i' => new In\Struct('obj_all_scalars', $value), 'o' => new Out\Struct('obj_all_scalars')], $options)->outValues());
 
         [$sent] = $back['o'];
-        assert(\is_array($sent));
-        expect(array_map(temporalText(...), $sent))->toBe(array_map(temporalText(...), $value));
+        expect($sent)->toMatchTemporal($value);
     });
 
     it('should be able to bind back objects and collections unchanged', function (ValueMapping $values): void {

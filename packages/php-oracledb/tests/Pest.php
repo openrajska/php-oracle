@@ -57,6 +57,23 @@ expect()->extend('toHaveRowCount', function (int $count): Expectation {
 });
 
 /**
+ * A temporal value, or each value of a row, as the tests compare it: a
+ * date's fields with its signed year, µs and zone, an interval's fields with
+ * its sign, anything else as it is. The expected side may hold that text or
+ * the values themselves:
+ * `expect($row)->toMatchTemporal(['CREATED' => '+2026-03-01 10:00:00.000000 UTC'])`.
+ */
+expect()->extend('toMatchTemporal', function (mixed $expected): Expectation {
+    /** @var Expectation<mixed> $this */
+    $text = static fn (mixed $value): mixed => \is_array($value)
+        ? array_map(test()->temporalText(...), $value)
+        : test()->temporalText($value);
+    expect($text($this->value))->toBe($text($expected));
+
+    return $this;
+});
+
+/**
  * The Connection the running test creates and seeds its objects through.
  */
 function schema(): Connection
@@ -86,15 +103,6 @@ function locked(string $table, int $id): bool
 function kill(int $sid, bool $immediate = true): void
 {
     test()->kill($sid, $immediate);
-}
-
-/**
- * A temporal value as the tests compare it: `+2026-03-01 10:00:00.000000 UTC`,
- * `-0Y0M3DT4H5M6S.789000`; anything else as it is.
- */
-function temporalText(mixed $value): mixed
-{
-    return test()->temporalText($value);
 }
 
 /**

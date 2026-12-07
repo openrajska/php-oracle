@@ -133,8 +133,8 @@ describe('ref cursors', function (): void {
             return $cursor->fetchBatch();
         });
 
-        expect(temporalText($first['CREATED_AT']))->toBe('+2026-01-01 00:00:00.000000 UTC')
-            ->and(temporalText($second['CREATED_AT']))->toBe('+2026-01-01 01:00:00.000000 UTC');
+        expect($first['CREATED_AT'])->toMatchTemporal('+2026-01-01 00:00:00.000000 UTC')
+            ->and($second['CREATED_AT'])->toMatchTemporal('+2026-01-01 01:00:00.000000 UTC');
     });
 
     it('should be able to read the dates of a strongly typed ref cursor as text', function (): void {
@@ -165,8 +165,8 @@ describe('ref cursors', function (): void {
             return $cursor->fetchBatch();
         });
 
-        expect(temporalText($first['CREATED_AT']))->toBe('+2026-01-01 00:00:00.000000 UTC')
-            ->and(temporalText($second['CREATED_AT']))->toBe('+2026-01-01 01:00:00.000000 UTC');
+        expect($first['CREATED_AT'])->toMatchTemporal('+2026-01-01 00:00:00.000000 UTC')
+            ->and($second['CREATED_AT'])->toMatchTemporal('+2026-01-01 01:00:00.000000 UTC');
     });
 
     it('should not be able to read a ref cursor the block never opened', function (): void {
