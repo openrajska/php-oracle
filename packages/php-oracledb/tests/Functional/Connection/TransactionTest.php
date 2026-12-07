@@ -68,7 +68,7 @@ describe('autocommit', function (): void {
 
         connect()->select('select id from tx_rows where id = 1 for update')->all();
 
-        expect(locked('tx_rows', 1))->toBeFalse();
+        expect(['tx_rows' => 1])->not->toBeLocked();
     });
 
     it('goes back to autocommit after a commit', function (): void {
@@ -157,7 +157,7 @@ describe('begin, commit and rollback', function (): void {
 
         $connection->select('select id from tx_rows where id = 1 for update')->all();
 
-        expect(locked('tx_rows', 1))->toBeTrue();
+        expect(['tx_rows' => 1])->toBeLocked();
     });
 
     it('runs a function in the transaction open when its result is read', function (): void {
@@ -408,7 +408,7 @@ describe('closing the connection', function (): void {
 
         $connection->close();
 
-        expect(locked('tx_rows', 1))->toBeFalse()
+        expect(['tx_rows' => 1])->not->toBeLocked()
             ->and(otherSession()->select('select note from tx_rows')->value())->toBe('committed');
     });
 
@@ -420,7 +420,7 @@ describe('closing the connection', function (): void {
 
         unset($connection);
 
-        expect(locked('tx_rows', 1))->toBeFalse()
+        expect(['tx_rows' => 1])->not->toBeLocked()
             ->and(otherSession()->select('select note from tx_rows')->value())->toBe('committed');
     });
 });

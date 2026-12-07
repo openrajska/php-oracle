@@ -22,6 +22,7 @@ use Pest\Expectations\OppositeExpectation;
  * @method self<TValue> toHaveOutValues(array<string, mixed> $values)
  * @method self<TValue> toHaveRowCount(int $count)
  * @method self<TValue> toMatchTemporal(mixed $expected)
+ * @method self<TValue> toBeLocked()
  */
 final class Expectation
 {

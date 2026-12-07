@@ -106,7 +106,7 @@ describe('dbms output', function (): void {
         $connection->$method();
 
         expect(otherSession()->select('select note from output_rows where id = 1')->value())->toBe('committed')
-            ->and(locked('output_rows', 1))->toBeTrue();
+            ->and(['output_rows' => 1])->toBeLocked();
     })->with(['enableOutput', 'output', 'disableOutput']);
 });
 
@@ -183,7 +183,7 @@ describe('releasing the session', function (): void {
         $connection->close();
 
         expect(otherSession()->select('select note from output_rows where id = 1')->value())->toBe('committed')
-            ->and(locked('output_rows', 1))->toBeFalse();
+            ->and(['output_rows' => 1])->not->toBeLocked();
     });
 
     it('rolls the open transaction back when the connection is dropped', function (): void {
@@ -196,7 +196,7 @@ describe('releasing the session', function (): void {
         unset($connection);
 
         expect(otherSession()->select('select note from output_rows where id = 1')->value())->toBe('committed')
-            ->and(locked('output_rows', 1))->toBeFalse();
+            ->and(['output_rows' => 1])->not->toBeLocked();
     });
 });
 

@@ -61,7 +61,7 @@ describe('autocommit', function (): void {
                 expect($exception->getCode())->toBe(20043);
             })
             ->and(otherSession()->select('select id, note from tx_rows')->all())->toBe([['ID' => 1, 'NOTE' => null]])
-            ->and(locked('tx_rows', 1))->toBeFalse();
+            ->and(['tx_rows' => 1])->not->toBeLocked();
     });
 
     it('commits nothing when a block ran but its results cannot be read', function (string $sql, array $binds): void {
@@ -71,7 +71,7 @@ describe('autocommit', function (): void {
         expect(fn (): mixed => $connection->execute($sql, $binds, options()))
             ->toThrow(UsageException::class, 'Two columns are named')
             ->and('tx_rows')->toHaveRowCount(0)
-            ->and(locked('tx_rows', 1))->toBeFalse();
+            ->and(['tx_rows' => 1])->not->toBeLocked();
     })->with([
         'an out cursor' => ['begin insert into tx_rows (id) values (1); open :c for select 1 a, 1 a from dual; end;', ['c' => new Out\RefCursor()]],
         'an implicit result' => ['declare c sys_refcursor; begin insert into tx_rows (id) values (1); open c for select 1 a, 1 a from dual; dbms_sql.return_result(c); end;', []],

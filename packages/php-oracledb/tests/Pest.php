@@ -74,6 +74,24 @@ expect()->extend('toMatchTemporal', function (mixed $expected): Expectation {
 });
 
 /**
+ * Whether another transaction holds a row, given as its table and id:
+ * `expect(['orders' => 1])->toBeLocked()`.
+ */
+expect()->extend('toBeLocked', function (): Expectation {
+    /** @var Expectation<mixed> $this */
+    $row = $this->value;
+    assert(\is_array($row) && \count($row) === 1);
+    $table = (string) array_key_first($row);
+    $id = $row[$table];
+    assert(\is_int($id));
+    $locked = test()->locked($table, $id);
+    assert(\is_bool($locked));
+    expect($locked)->toBeTrue("Row $id of $table is locked");
+
+    return $this;
+});
+
+/**
  * The Connection the running test creates and seeds its objects through.
  */
 function schema(): Connection
@@ -87,14 +105,6 @@ function schema(): Connection
 function otherSession(): Connection
 {
     return test()->otherSession();
-}
-
-/**
- * Whether another transaction holds the row.
- */
-function locked(string $table, int $id): bool
-{
-    return test()->locked($table, $id);
 }
 
 /**
