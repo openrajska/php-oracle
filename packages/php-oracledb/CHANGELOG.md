@@ -17,6 +17,9 @@ It is 0.x: the API may break between minor versions.
 - Array DML with per-row errors.
 - A Pool per config kept by the process, Standalone Connections, TLS, DRCP,
   proxy users, timeouts and Tracing.
+- `ConnectionConfig`'s `pingInterval` (60 s by default): how long a pooled
+  Session may sit idle before `connect()` pings it. It is part of the Pool
+  key.
 - Runs on the `oracledb` extension (`ext-oracledb ^0.1`), from
   `openrajska/php-oracledb-ext`, on PHP 8.4 NTS and ZTS.
 

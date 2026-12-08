@@ -19,6 +19,10 @@ abstract class TestCase extends BaseTestCase
 {
     use InteractsWithDatabase;
     use RefreshDatabase;
+    use InteractsWithTime;
+    use InteractsWithLobs;
+
+    private static string | null $createdSchema = null;
 
     /**
      * A config for the process's schema; named arguments override fields.
@@ -27,11 +31,9 @@ abstract class TestCase extends BaseTestCase
     {
         $token = getenv('TEST_TOKEN');
         $schema = \is_string($token) && $token !== '' ? "test_$token" : 'test';
-        // A child process a test starts (another FPM worker) inherits the
-        // marker, and finds the schema in place.
-        if (getenv('TEST_SCHEMA_READY') !== $schema) {
+        if (self::$createdSchema !== $schema) {
             self::createSchema($schema);
-            putenv("TEST_SCHEMA_READY=$schema");
+            self::$createdSchema = $schema;
         }
 
         // @phpstan-ignore argument.type (the named fields go through as given)

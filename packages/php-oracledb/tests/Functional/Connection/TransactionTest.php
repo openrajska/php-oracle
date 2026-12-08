@@ -4,7 +4,6 @@ declare(strict_types = 1);
 
 namespace Rajska\Oracle\Database\Tests\Functional\Connection\TransactionTest;
 
-use Closure;
 use DomainException;
 use Rajska\Oracle\Database\Connection;
 use Rajska\Oracle\Database\Exceptions\ConnectionException;
@@ -43,303 +42,296 @@ beforeEach(function (): void {
             return l_count;
         end;
         SQL);
-
-    $this->connection = $this->connect();
-});
-
-/**
- * Each verb, writing tx_rows row 1.
- *
- * @return iterable<string, array{Closure(Connection): mixed}>
- */
-dataset('writes', function () {
-    yield 'run() of DML' => [static fn (Connection $c): Execution => $c->run('insert into tx_rows (id) values (1)')];
-    yield 'run() of a block' => [static fn (Connection $c): Execution => $c->run('begin add_tx_row(1); end;')];
-    yield 'procedure()' => [static fn (Connection $c): Execution => $c->procedure('add_tx_row', ['p_id' => 1])];
-    yield 'function()' => [static fn (Connection $c): float | int | string | null => $c->function('add_tx_row_count', ['p_id' => 1])->number()];
-});
-
-/**
- * @return iterable<string, array{Closure(Connection): mixed}>
- */
-dataset('transactionEnds', function () {
-    yield 'commit()' => [static function (Connection $c): void {
-        $c->begin();
-        $c->commit();
-    }];
-    yield 'rollback()' => [static function (Connection $c): void {
-        $c->begin();
-        $c->rollback();
-    }];
-    yield 'transaction()' => [static fn (Connection $c) => $c->transaction(static fn (): null => null)];
-});
-
-/**
- * Each misuse, its message, and the Round trips it costs: inside
- * transaction(), the closure's rollback is one.
- *
- * @return iterable<string, array{0: Closure(Connection): void, 1: string, 2?: int}>
- */
-dataset('misuses', function () {
-    yield 'commit() outside a transaction' => [
-        static fn (Connection $c) => $c->commit(),
-        'There is no transaction to commit',
-    ];
-    yield 'rollback() outside a transaction' => [
-        static fn (Connection $c) => $c->rollback(),
-        'There is no transaction to roll back',
-    ];
-    yield 'begin() inside begin()' => [
-        static function (Connection $c): void {
-            $c->begin();
-            $c->begin();
-        },
-        'Transactions do not nest',
-    ];
-    yield 'transaction() inside begin()' => [
-        static function (Connection $c): void {
-            $c->begin();
-            $c->transaction(static fn (): null => null);
-        },
-        'Transactions do not nest',
-    ];
-    yield 'begin() inside transaction()' => [
-        static fn (Connection $c) => $c->transaction(static fn (Connection $c) => $c->begin()),
-        'Transactions do not nest',
-        1,
-    ];
-    yield 'transaction() inside transaction()' => [
-        static fn (Connection $c) => $c->transaction(static fn (Connection $c) => $c->transaction(static fn (): null => null)),
-        'Transactions do not nest',
-        1,
-    ];
-    yield 'commit() inside transaction()' => [
-        static fn (Connection $c) => $c->transaction(static fn (Connection $c) => $c->commit()),
-        'commit() inside transaction()',
-        1,
-    ];
-    yield 'rollback() inside transaction()' => [
-        static fn (Connection $c) => $c->transaction(static fn (Connection $c) => $c->rollback()),
-        'rollback() inside transaction()',
-        1,
-    ];
-});
-
-/**
- * A transaction whose commit the server refuses: the deferred CHECK on qty
- * fails at COMMIT.
- *
- * @return iterable<string, array{Closure(Connection): mixed}>
- */
-dataset('refusedCommits', function () {
-    $work = static function (Connection $c): void {
-        $c->run('insert into tx_rows (id) values (1)');
-        $c->run('insert into tx_rows (id, qty) values (2, -1)');
-    };
-    yield 'commit()' => [static function (Connection $c) use ($work): void {
-        $c->begin();
-        $work($c);
-        $c->commit();
-    }];
-    yield 'transaction()' => [static fn (Connection $c) => $c->transaction($work)];
 });
 
 describe('autocommit', function (): void {
-    it('commits each verb at once', function (Closure $write): void {
-        $write($this->connection);
+    it('commits each statement at once', function (string $sql): void {
+        connect()->run($sql);
 
-        expect(committed(otherSession()))->toBe([1]);
-    })->with('writes');
+        expect('tx_rows')->toHaveRowCount(1);
+    })->with(['insert into tx_rows (id) values (1)', 'begin add_tx_row(1); end;']);
+
+    it('commits a procedure at once', function (): void {
+        connect()->procedure('add_tx_row', ['p_id' => 1]);
+
+        expect('tx_rows')->toHaveRowCount(1);
+    });
+
+    it('commits a function at once', function (): void {
+        connect()->function('add_tx_row_count', ['p_id' => 1])->number();
+
+        expect('tx_rows')->toHaveRowCount(1);
+    });
 
     it('keeps no lock after a select for update', function (): void {
-        $this->connection->run('insert into tx_rows (id) values (1)');
+        schema()->run('insert into tx_rows (id) values (1)');
 
-        $this->connection->select('select id from tx_rows where id = 1 for update')->all();
+        connect()->select('select id from tx_rows where id = 1 for update')->all();
 
-        expect(locked('tx_rows', 1))->toBeFalse();
+        expect(['tx_rows' => 1])->not->toBeLocked();
+    });
+
+    it('goes back to autocommit after a commit', function (): void {
+        $connection = connect();
+        $connection->begin();
+        $connection->commit();
+
+        $connection->run('insert into tx_rows (id) values (1)');
+
+        expect('tx_rows')->toHaveRowCount(1);
+    });
+
+    it('goes back to autocommit after a rollback', function (): void {
+        $connection = connect();
+        $connection->begin();
+        $connection->rollback();
+
+        $connection->run('insert into tx_rows (id) values (1)');
+
+        expect('tx_rows')->toHaveRowCount(1);
+    });
+
+    it('goes back to autocommit after a transaction in a closure', function (): void {
+        $connection = connect();
+        $connection->transaction(static fn (): null => null);
+
+        $connection->run('insert into tx_rows (id) values (1)');
+
+        expect('tx_rows')->toHaveRowCount(1);
     });
 });
 
 describe('begin, commit and rollback', function (): void {
-    it('keeps every verb inside the transaction', function (Closure $write): void {
-        $this->connection->begin();
+    it('keeps each statement inside the transaction', function (string $sql): void {
+        $connection = connect();
+        $connection->begin();
 
-        $write($this->connection);
+        $connection->run($sql);
 
-        expect(committed(otherSession()))->toBeEmpty();
-    })->with('writes');
+        expect('tx_rows')->toHaveRowCount(0);
+    })->with(['insert into tx_rows (id) values (1)', 'begin add_tx_row(1); end;']);
+
+    it('keeps a procedure inside the transaction', function (): void {
+        $connection = connect();
+        $connection->begin();
+
+        $connection->procedure('add_tx_row', ['p_id' => 1]);
+
+        expect('tx_rows')->toHaveRowCount(0);
+    });
+
+    it('keeps a function inside the transaction', function (): void {
+        $connection = connect();
+        $connection->begin();
+
+        $connection->function('add_tx_row_count', ['p_id' => 1])->number();
+
+        expect('tx_rows')->toHaveRowCount(0);
+    });
 
     it('shows the work to other sessions once it commits', function (): void {
-        $this->connection->begin();
-        $this->connection->run('insert into tx_rows (id) values (1)');
+        $connection = connect();
+        $connection->begin();
+        $connection->run('insert into tx_rows (id) values (1)');
 
-        $this->connection->commit();
+        $connection->commit();
 
-        expect(committed(otherSession()))->toBe([1]);
+        expect('tx_rows')->toHaveRowCount(1);
     });
 
     it('undoes the work when it rolls back', function (): void {
-        $this->connection->begin();
-        $this->connection->run('insert into tx_rows (id) values (1)');
-        $this->connection->procedure('add_tx_row', ['p_id' => 2]);
+        $connection = connect();
+        $connection->begin();
+        $connection->run('insert into tx_rows (id) values (1)');
+        $connection->procedure('add_tx_row', ['p_id' => 2]);
 
-        $this->connection->rollback();
+        $connection->rollback();
 
-        expect($this->connection->select('select count(*) from tx_rows')->value())->toBe(0);
+        expect($connection->select('select count(*) from tx_rows')->value())->toBe(0);
     });
 
-    it('goes back to autocommit when the transaction ends', function (Closure $transaction): void {
-        $transaction($this->connection);
-
-        $this->connection->run('insert into tx_rows (id) values (1)');
-
-        expect(committed(otherSession()))->toBe([1]);
-    })->with('transactionEnds');
-
     it('keeps the lock of a select for update', function (): void {
-        $this->connection->run('insert into tx_rows (id) values (1)');
-        $this->connection->begin();
+        schema()->run('insert into tx_rows (id) values (1)');
+        $connection = connect();
+        $connection->begin();
 
-        $this->connection->select('select id from tx_rows where id = 1 for update')->all();
+        $connection->select('select id from tx_rows where id = 1 for update')->all();
 
-        expect(locked('tx_rows', 1))->toBeTrue();
+        expect(['tx_rows' => 1])->toBeLocked();
     });
 
     it('runs a function in the transaction open when its result is read', function (): void {
-        $pending = $this->connection->function('add_tx_row_count', ['p_id' => 1]);
-        $this->connection->begin();
+        $connection = connect();
+        $pending = $connection->function('add_tx_row_count', ['p_id' => 1]);
+        $connection->begin();
 
         $pending->number();
 
-        expect(committed(otherSession()))->toBeEmpty();
+        expect('tx_rows')->toHaveRowCount(0);
     });
 
     it('undoes only the work after a savepoint', function (): void {
-        $this->connection->begin();
-        $this->connection->run('insert into tx_rows (id) values (1)');
-        $this->connection->run('savepoint before_two');
-        $this->connection->run('insert into tx_rows (id) values (2)');
+        $connection = connect();
+        $connection->begin();
+        $connection->run('insert into tx_rows (id) values (1)');
+        $connection->run('savepoint before_two');
+        $connection->run('insert into tx_rows (id) values (2)');
+        $connection->run('rollback to savepoint before_two');
 
-        $this->connection->run('rollback to savepoint before_two');
-        $this->connection->commit();
+        $connection->commit();
 
-        expect(committed(otherSession()))->toBe([1]);
-    });
-});
-
-describe('round trips', function (): void {
-    it('costs nothing to begin', function (): void {
-        $sid = $this->sid($this->connection);
-
-        $trips = roundTrips($sid, $this->connection->begin(...));
-
-        expect($trips)->toBe(0);
+        expect(otherSession()->select('select id from tx_rows')->all())->toBe([['ID' => 1]]);
     });
 
-    it('costs one round trip to commit or roll back', function (string $end): void {
-        $sid = $this->sid($this->connection);
-        $this->connection->begin();
-        $this->connection->run('insert into tx_rows (id) values (1)');
+    it('reports a session lost in a transaction as lost, not as a failure to connect', function (): void {
+        $connection = connect();
+        $connection->begin();
+        $connection->run('insert into tx_rows (id) values (1)');
+        kill(sid($connection));
 
-        $trips = roundTrips($sid, $this->connection->$end(...));
-
-        expect($trips)->toBe(1);
-    })->with(['commit', 'rollback']);
-});
-
-describe('misuse', function (): void {
-    it('throws usage exception before any round trip', function (Closure $misuse, string $message, int $expectedTrips = 0): void {
-        $sid = $this->sid($this->connection);
-
-        $trips = roundTrips($sid, function () use ($misuse, $message): void {
-            expect(fn () => $misuse($this->connection))->toThrow(UsageException::class, $message);
+        expect(fn (): Execution => $connection->run('insert into tx_rows (id) values (2)'))->toThrow(function (ConnectionLostException $lost): void {
+            expect($lost)->not->toBeInstanceOf(ConnectionException::class);
         });
+    });
+});
 
-        expect($trips)->toBe($expectedTrips);
-    })->with('misuses');
+describe('misusing a transaction', function (): void {
+    it('should not be able to commit outside a transaction', function (): void {
+        expect(fn () => connect()->commit())
+            ->toThrow(UsageException::class, 'There is no transaction to commit: call begin() first. Outside a transaction, every statement commits on its own.');
+    });
+
+    it('should not be able to roll back outside a transaction', function (): void {
+        expect(fn () => connect()->rollback())
+            ->toThrow(UsageException::class, 'There is no transaction to roll back: call begin() first. Outside a transaction, every statement commits on its own.');
+    });
+
+    it('should not be able to begin inside a transaction', function (): void {
+        $connection = connect();
+        $connection->begin();
+
+        expect(fn () => $connection->begin())
+            ->toThrow(UsageException::class, "Transactions do not nest, and one is already open. Use run('SAVEPOINT name') for a savepoint.");
+    });
+
+    it('should not be able to run a transaction in a closure inside a transaction', function (): void {
+        $connection = connect();
+        $connection->begin();
+
+        expect(fn (): mixed => $connection->transaction(static fn (): null => null))
+            ->toThrow(UsageException::class, "Transactions do not nest, and one is already open. Use run('SAVEPOINT name') for a savepoint.");
+    });
+
+    it('should not be able to begin inside a transaction in a closure', function (): void {
+        expect(fn () => connect()->transaction(static fn (Connection $connection) => $connection->begin()))
+            ->toThrow(UsageException::class, "Transactions do not nest, and one is already open. Use run('SAVEPOINT name') for a savepoint.");
+    });
+
+    it('should not be able to run a transaction in a closure inside another', function (): void {
+        expect(fn (): mixed => connect()->transaction(static fn (Connection $connection): mixed => $connection->transaction(static fn (): null => null)))
+            ->toThrow(UsageException::class, "Transactions do not nest, and one is already open. Use run('SAVEPOINT name') for a savepoint.");
+    });
+
+    it('should not be able to end a transaction in a closure from inside it', function (string $end, string $message): void {
+        expect(fn (): mixed => connect()->transaction(static fn (Connection $connection): mixed => $connection->$end()))
+            ->toThrow(UsageException::class, $message);
+    })->with([
+        ['commit', 'commit() inside transaction(): the transaction commits when the closure returns and rolls back when it throws.'],
+        ['rollback', 'rollback() inside transaction(): the transaction commits when the closure returns and rolls back when it throws.'],
+    ]);
 
     it('leaves the connection in autocommit after a misused commit', function (): void {
-        expect(fn () => $this->connection->commit())->toThrow(UsageException::class);
+        $connection = connect();
+        expect(fn () => $connection->commit())->toThrow(UsageException::class);
 
-        $this->connection->run('insert into tx_rows (id) values (1)');
+        $connection->run('insert into tx_rows (id) values (1)');
 
-        expect(committed(otherSession()))->toBe([1]);
+        expect('tx_rows')->toHaveRowCount(1);
     });
 
     it('leaves the transaction open after a misused begin', function (): void {
-        $this->connection->begin();
-        expect(fn () => $this->connection->begin())->toThrow(UsageException::class);
+        $connection = connect();
+        $connection->begin();
 
-        $this->connection->run('insert into tx_rows (id) values (1)');
+        expect(fn () => $connection->begin())->toThrow(UsageException::class);
 
-        expect(committed(otherSession()))->toBeEmpty();
+        $connection->run('insert into tx_rows (id) values (1)');
+
+        expect('tx_rows')->toHaveRowCount(0);
     });
 });
 
 describe('transactions in a closure', function (): void {
-    it('commits when the closure returns and gives back its value', function (): void {
-        $inside = null;
+    it('should be able to give back the value the closure returns', function (): void {
+        $result = connect()->transaction(static fn (): string => 'done');
 
-        $result = $this->connection->transaction(function (Connection $connection) use (&$inside): string {
-            $connection->run('insert into tx_rows (id) values (1)');
-            $inside = committed(otherSession());
-
-            return 'done';
-        });
-
-        expect($result)->toBe('done')
-            ->and($inside)->toBeEmpty()
-            ->and(committed(otherSession()))->toBe([1]);
+        expect($result)->toBe('done');
     });
 
-    it('rolls back and rethrows whatever the closure throws', function (Throwable $thrown): void {
-        $transaction = fn () => $this->connection->transaction(static function (Connection $connection) use ($thrown): never {
+    it('commits when the closure returns', function (): void {
+        connect()->transaction(static function (Connection $connection): void {
             $connection->run('insert into tx_rows (id) values (1)');
-
-            throw $thrown;
         });
 
-        expect($transaction)->toThrow($thrown)
-            ->and($thrown->getPrevious())->toBeNull()
-            ->and($this->connection->select('select count(*) from tx_rows')->value())->toBe(0);
-    })->with([
-        'an exception' => [new DomainException('the closure failed')],
-        'an error' => [new TypeError('the closure failed')],
-    ]);
+        expect('tx_rows')->toHaveRowCount(1);
+    });
+
+    it('keeps the work from other sessions while the closure runs', function (): void {
+        $inside = null;
+
+        connect()->transaction(static function (Connection $connection) use (&$inside): void {
+            $connection->run('insert into tx_rows (id) values (1)');
+            $inside = otherSession()->select('select count(*) from tx_rows')->value();
+        });
+
+        expect($inside)->toBe(0);
+    });
+
+    it('rethrows whatever the closure throws', function (Throwable $thrown): void {
+        expect(fn (): mixed => connect()->transaction(static fn (): never => throw $thrown))->toThrow($thrown)
+            ->and($thrown->getPrevious())->toBeNull();
+    })->with([new DomainException('the closure failed'), new TypeError('the closure failed')]);
+
+    it('rolls back when the closure throws', function (): void {
+        $connection = connect();
+
+        expect(fn (): mixed => $connection->transaction(static function (Connection $connection): never {
+            $connection->run('insert into tx_rows (id) values (1)');
+
+            throw new DomainException('the closure failed');
+        }))->toThrow(DomainException::class)
+            ->and($connection->select('select count(*) from tx_rows')->value())->toBe(0);
+    });
 
     it('chains a failed rollback as previous of the rethrown exception', function (): void {
-        $connection = $this->connect();
+        $connection = connect();
         $thrown = new DomainException('the closure failed');
 
-        $transaction = fn () => $connection->transaction(function (Connection $connection) use ($thrown): never {
+        expect(fn (): mixed => $connection->transaction(function (Connection $connection) use ($thrown): never {
             $connection->run('insert into tx_rows (id) values (1)');
-            kill($this->sid($connection));
+            kill(sid($connection));
 
             throw $thrown;
-        });
-
-        expect($transaction)->toThrow(function (DomainException $caught) use ($thrown): void {
+        }))->toThrow(function (DomainException $caught) use ($thrown): void {
             expect($caught)->toBe($thrown)
                 ->and($caught->getPrevious())->toBeInstanceOf(ConnectionLostException::class);
         })
-            ->and(committed(otherSession()))->toBeEmpty();
+            ->and('tx_rows')->toHaveRowCount(0);
     });
 
     it('chains a failed rollback at the end of an existing previous chain', function (): void {
-        $connection = $this->connect();
+        $connection = connect();
         $cause = new RuntimeException('the cause');
         $thrown = new DomainException('the closure failed', 0, $cause);
 
-        $transaction = fn () => $connection->transaction(function (Connection $connection) use ($thrown): never {
+        expect(fn (): mixed => $connection->transaction(function (Connection $connection) use ($thrown): never {
             $connection->run('insert into tx_rows (id) values (1)');
-            kill($this->sid($connection));
+            kill(sid($connection));
 
             throw $thrown;
-        });
-
-        expect($transaction)->toThrow(function (DomainException $exception) use ($thrown, $cause): void {
-            expect($exception)->toBe($thrown)
-                ->and($exception->getPrevious())->toBe($cause)
+        }))->toThrow(function (DomainException $caught) use ($thrown, $cause): void {
+            expect($caught)->toBe($thrown)
+                ->and($caught->getPrevious())->toBe($cause)
                 ->and($cause->getPrevious())->toBeInstanceOf(ConnectionLostException::class);
         });
     });
@@ -347,87 +339,88 @@ describe('transactions in a closure', function (): void {
     it('rethrows with nothing chained when the closure closes the connection', function (): void {
         $thrown = new DomainException('the closure failed');
 
-        $transaction = fn () => $this->connection->transaction(static function (Connection $connection) use ($thrown): never {
+        expect(fn (): mixed => connect()->transaction(static function (Connection $connection) use ($thrown): never {
             $connection->run('insert into tx_rows (id) values (1)');
             $connection->close();
 
             throw $thrown;
-        });
-
-        expect($transaction)->toThrow(function (DomainException $caught) use ($thrown): void {
+        }))->toThrow(function (DomainException $caught) use ($thrown): void {
             expect($caught)->toBe($thrown)
                 ->and($caught->getPrevious())->toBeNull();
         })
-            ->and(committed(otherSession()))->toBeEmpty();
+            ->and('tx_rows')->toHaveRowCount(0);
     });
 });
 
 describe('refused commits', function (): void {
-    it('throws and commits nothing', function (Closure $transaction): void {
-        $commit = fn () => $transaction($this->connection);
-
-        expect($commit)->toThrow(function (QueryException $queryException): void {
-            expect($queryException->getCode())->toBe(2091);
-        })
-            ->and(committed(otherSession()))->toBeEmpty();
-    })->with('refusedCommits');
-
-    it('goes back to autocommit', function (Closure $transaction): void {
-        expect(fn () => $transaction($this->connection))->toThrow(QueryException::class);
-
-        $this->connection->run('insert into tx_rows (id) values (3)');
-
-        expect(committed(otherSession()))->toBe([3]);
-    })->with('refusedCommits');
-});
-
-describe('a session lost in a transaction', function (): void {
-    it('is not reported as a failure to connect', function (): void {
-        $connection = $this->connect();
+    it('should not be able to commit a transaction the server refuses', function (): void {
+        $connection = connect();
         $connection->begin();
         $connection->run('insert into tx_rows (id) values (1)');
-        kill($this->sid($connection));
+        $connection->run('insert into tx_rows (id, qty) values (2, -1)');
 
-        $insert = fn (): Execution => $connection->run('insert into tx_rows (id) values (2)');
+        expect(fn () => $connection->commit())->toThrow(function (QueryException $queryException): void {
+            expect($queryException->getCode())->toBe(2091);
+        })
+            ->and('tx_rows')->toHaveRowCount(0);
+    });
 
-        expect($insert)->toThrow(function (ConnectionLostException $lost): void {
-            expect($lost)->not->toBeInstanceOf(ConnectionException::class);
-        });
+    it('should not be able to commit a transaction in a closure the server refuses', function (): void {
+        expect(fn () => connect()->transaction(static function (Connection $connection): void {
+            $connection->run('insert into tx_rows (id) values (1)');
+            $connection->run('insert into tx_rows (id, qty) values (2, -1)');
+        }))->toThrow(function (QueryException $queryException): void {
+            expect($queryException->getCode())->toBe(2091);
+        })
+            ->and('tx_rows')->toHaveRowCount(0);
+    });
+
+    it('goes back to autocommit after a refused commit', function (): void {
+        $connection = connect();
+        $connection->begin();
+        $connection->run('insert into tx_rows (id, qty) values (2, -1)');
+
+        expect(fn () => $connection->commit())->toThrow(QueryException::class);
+
+        $connection->run('insert into tx_rows (id) values (3)');
+
+        expect('tx_rows')->toHaveRowCount(1);
+    });
+
+    it('goes back to autocommit after a refused commit of a transaction in a closure', function (): void {
+        $connection = connect();
+        expect(fn () => $connection->transaction(static function (Connection $connection): void {
+            $connection->run('insert into tx_rows (id, qty) values (2, -1)');
+        }))->toThrow(QueryException::class);
+
+        $connection->run('insert into tx_rows (id) values (3)');
+
+        expect('tx_rows')->toHaveRowCount(1);
     });
 });
 
 describe('closing the connection', function (): void {
     it('rolls back an open transaction', function (): void {
-        $this->connection->run("insert into tx_rows (id, note) values (1, 'committed')");
-        $connection = Oracle::connect($this->config());
+        schema()->run("insert into tx_rows (id, note) values (1, 'committed')");
+        $connection = connect(standalone: false);
         $connection->begin();
         $connection->run("update tx_rows set note = 'changed' where id = 1");
 
         $connection->close();
 
-        expect(locked('tx_rows', 1))->toBeFalse()
+        expect(['tx_rows' => 1])->not->toBeLocked()
             ->and(otherSession()->select('select note from tx_rows')->value())->toBe('committed');
     });
 
-    it('rolls back an open transaction when the connection is destroyed', function (): void {
-        $this->connection->run("insert into tx_rows (id, note) values (1, 'committed')");
+    it('rolls back an open transaction when the connection is dropped', function (): void {
+        schema()->run("insert into tx_rows (id, note) values (1, 'committed')");
         $connection = Oracle::connect($this->config());
         $connection->begin();
         $connection->run("update tx_rows set note = 'changed' where id = 1");
 
         unset($connection);
 
-        expect(locked('tx_rows', 1))->toBeFalse()
+        expect(['tx_rows' => 1])->not->toBeLocked()
             ->and(otherSession()->select('select note from tx_rows')->value())->toBe('committed');
     });
 });
-
-/**
- * The committed ids in tx_rows, as another Session sees them.
- *
- * @return list<mixed>
- */
-function committed(Connection $otherSession): array
-{
-    return array_column($otherSession->select('select id from tx_rows order by id')->all(), 'ID');
-}

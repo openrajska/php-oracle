@@ -6,7 +6,10 @@
 # - cmake: seguro barato caso o rustls puxe o aws-lc-sys, que compila C.
 # - CARGO_TARGET_DIR fica fora do projeto, então o Mutagen não sincroniza o
 #   target/. O diretório é um volume (ver docker-compose.rust.yaml).
+# - cargo-nextest: roda os testes Rust da extensão, um processo por teste. Vem
+#   como binário pronto, fixado em NEXTEST_VERSION, sem compilar com cargo install.
 ARG RUST_VERSION=1.100.0
+ARG NEXTEST_VERSION=0.9.152
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -29,3 +32,13 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
       'export CARGO_TARGET_DIR=/var/cache/cargo-target' \
       'case ":$PATH:" in *:/usr/local/cargo/bin:*) ;; *) export PATH=/usr/local/cargo/bin:$PATH ;; esac' \
       > /etc/profile.d/rust.sh
+
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+      arm64) nextest_platform=linux-arm ;; \
+      amd64) nextest_platform=linux ;; \
+      *) echo "arquitetura não suportada: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://get.nexte.st/${NEXTEST_VERSION}/${nextest_platform}" \
+      | tar -xz -C /usr/local/cargo/bin; \
+    chown "$uid:$gid" /usr/local/cargo/bin/cargo-nextest

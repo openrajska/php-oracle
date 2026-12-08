@@ -156,7 +156,7 @@ creates the tables, types and PL/SQL it uses through `schema()->run()`
 
 ```bash
 # The Extension's suite
-(cd packages/php-oracledb-ext && ddev cargo test)
+(cd packages/php-oracledb-ext && ddev cargo nextest run --locked)
 
 # The Extension's PHPTs, with the Extension built (php-dev's run-tests.php
 # writes next to itself, so it runs from a copy)
@@ -195,8 +195,7 @@ local `gvenzl/oracle-free` on port 1521 started with `ORACLE_PASSWORD=oracle`;
 ddev points them at its `oracle` service. The TLS tests run only when
 `ORACLE_TLS_CONNECT_STRING` and `ORACLE_MTLS_CONNECT_STRING` are set, and the
 DRCP tests need DRCP started; ddev's `oracle` container starts both
-(`.ddev/oracle-startdb/`), and CI does the same. One Core test waits 61 s for
-the Pool's idle ping; `--exclude-group slow` skips it. CI
+(`.ddev/oracle-startdb/`), and CI does the same. CI
 (`.github/workflows/ci.yml`) runs both suites on PHP 8.4 NTS and ZTS.
 
 The database image allows 200 processes, about 90 of them its own. CI raises

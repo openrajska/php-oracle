@@ -38,6 +38,7 @@ const POOL_KEYS: &[&str] = &[
     "drcpConnectionClass",
     "maxConnections",
     "acquireTimeout",
+    "pingInterval",
     "statementCacheSize",
     "standalone",
 ];
@@ -308,6 +309,7 @@ fn read_pool<'a>(pool: &'a ZendHashTable, time_zone: &'a str) -> Result<PoolKey<
         drcp_connection_class: fields.optional_string("drcpConnectionClass")?,
         max_connections: fields.int("maxConnections")?,
         acquire_timeout: fields.int("acquireTimeout")?,
+        ping_interval: fields.int("pingInterval")?,
         statement_cache_size: fields.int("statementCacheSize")?,
         standalone: fields.bool("standalone")?,
         time_zone,

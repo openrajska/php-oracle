@@ -13,8 +13,8 @@ ZTS build share it).
   (16). At the ceiling, `connect()` waits up to `acquireTimeout` (5 s) for a
   Release, then throws `PoolExhaustedException`: a second Connection in the
   same request fails instead of deadlocking.
-- **A Session idle for 60 s or more is pinged** when handed out, and replaced
-  if the ping fails.
+- **A Session idle for `pingInterval` (60 s) or more is pinged** when handed
+  out, and replaced if the ping fails.
 - **A Pool nobody uses is closed**: with no Session on loan, and no
   `connect()` or Release for `oracledb.pool_idle_timeout` seconds (600 by
   default), a later `connect()` closes it, without waiting for its Sessions to log off.
