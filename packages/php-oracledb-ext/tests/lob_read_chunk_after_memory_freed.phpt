@@ -31,7 +31,8 @@ use Rajska\Oracle\Database\Extension\Exception;
 require __DIR__ . '/connect.inc';
 
 $connection = connection();
-// Two chunks of each: 2 MiB of `x`, and 2 MiB of 0xff.
+// Two chunks of each: 1 Mi `a` then 1 Mi `b`, and 1 MiB of 0x01 then 1 MiB
+// of 0x02.
 $lobs = $connection->execute(<<<'SQL'
     declare
         l_text clob;
@@ -39,16 +40,20 @@ $lobs = $connection->execute(<<<'SQL'
     begin
         dbms_lob.createtemporary(l_text, true);
         dbms_lob.createtemporary(l_binary, true);
-        for i in 1 .. 128 loop
-            dbms_lob.writeappend(l_text, 16384, rpad('x', 16384, 'x'));
-            dbms_lob.writeappend(l_binary, 16384, utl_raw.copies(hextoraw('ff'), 16384));
+        for i in 1 .. 64 loop
+            dbms_lob.writeappend(l_text, 16384, rpad('a', 16384, 'a'));
+            dbms_lob.writeappend(l_binary, 16384, utl_raw.copies(hextoraw('01'), 16384));
+        end loop;
+        for i in 1 .. 64 loop
+            dbms_lob.writeappend(l_text, 16384, rpad('b', 16384, 'b'));
+            dbms_lob.writeappend(l_binary, 16384, utl_raw.copies(hextoraw('02'), 16384));
         end loop;
         :text := l_text;
         :binary := l_binary;
     end;
     SQL, ['text' => new Out\Clob(), 'binary' => new Out\Blob()], options())['outValues'];
 
-foreach (['text', 'binary'] as $name) {
+foreach (['text' => 'a', 'binary' => "\x01"] as $name => $first) {
     $lob = $lobs[$name][0];
     $ballast = str_repeat('x', ini_parse_quantity(ini_get('memory_limit')) - memory_get_usage(true) - 512 * 1024);
     try {
@@ -57,9 +62,9 @@ foreach (['text', 'binary'] as $name) {
     }
     unset($ballast);
 
-    echo $name, ': ', strlen($lob->readChunk()), ' bytes', PHP_EOL;
+    echo $name, ': ', $lob->readChunk() === str_repeat($first, 1 << 20) ? 'the refused chunk' : 'another chunk', PHP_EOL;
 }
 ?>
 --EXPECT--
-text: 1048576 bytes
-binary: 1048576 bytes
+text: the refused chunk
+binary: the refused chunk

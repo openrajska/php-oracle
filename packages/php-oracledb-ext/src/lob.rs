@@ -402,16 +402,17 @@ impl NativeLob {
     /// The next chunk, UTF-8 for CLOB / NCLOB: '' at the end and on every
     /// later call. At most one Round trip, under the execute's Call timeout;
     /// none at the end. A chunk never splits a character (C9). A chunk
-    /// PHP's `memory_limit` cannot hold fails with `unsupported`.
+    /// PHP's `memory_limit` cannot hold fails with `unsupported`, and the
+    /// next call reads it again.
     pub fn read_chunk(&self) -> PhpResult<Zval> {
         self.on_lob(|state| {
             // What is left, from the locator's size and the LOB's own
             // position: no Round trip.
-            let units = self.locked(|lob| {
+            let (units, next) = self.locked(|lob| {
                 let size = lob.get_size()?;
                 let next = lob.stream_position().map_err(|e| io_error(e, "read"))?;
                 let left = size.saturating_sub(usize::try_from(next).unwrap_or(usize::MAX) - 1);
-                Ok(left.min(CHUNK))
+                Ok((left.min(CHUNK), next))
             })?;
             if units == 0 {
                 return Ok(binary(Vec::new()));
@@ -425,7 +426,17 @@ impl NativeLob {
             let mut target = Target::new(blob, units, |len| fits(len).map_err(refuse))?;
             let filled =
                 state.timed(self.timeout, || self.locked(|lob| target.fill(lob)))?;
-            target.finish(filled, |len| fits(len).map_err(refuse))
+            // A CLOB / NCLOB is refused after its read: back to where it was,
+            // so the next call reads the same chunk. No Round trip.
+            target
+                .finish(filled, |len| fits(len).map_err(refuse))
+                .or_else(|refused| {
+                    self.locked(|lob| {
+                        lob.seek(io::SeekFrom::Start(next))
+                            .map_err(|e| io_error(e, "read"))
+                    })?;
+                    Err(refused)
+                })
         })
     }
 
